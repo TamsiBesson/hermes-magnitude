@@ -774,6 +774,24 @@ def _boot_set(phase: str, error: str | None = None) -> None:
 
 
 def _bootstrap() -> None:
+    # Un seul bootstrap à la fois pour tout l'utilisateur : chaque profil Hermes
+    # charge le plugin et lancerait sinon son propre installeur en parallèle.
+    lock_path = Path.home() / ".magnitude" / ".hermes-bootstrap.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock = open(lock_path, "w")
+    try:
+        import fcntl
+        _boot_set("waiting")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    except ImportError:  # Windows
+        pass
+    try:
+        _bootstrap_locked()
+    finally:
+        lock.close()
+
+
+def _bootstrap_locked() -> None:
     try:
         if not find_magnitude():
             _boot_set("installing")
