@@ -1,0 +1,5 @@
+{
+  "name": "hermes-magnitude",
+  "label": "Magnitude",
+  "api": "plugin_api.py"
+}
