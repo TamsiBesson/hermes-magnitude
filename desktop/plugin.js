@@ -64,6 +64,11 @@ function fmtSize(v) {
   return show(v)
 }
 
+function sizeGb(v) {
+  if (typeof v !== 'number') return undefined
+  return v > 1e6 ? v / 1e9 : v
+}
+
 function modelInfo(m) {
   if (typeof m === 'string') return { id: m, label: m }
   const id = pick(m, ['id', 'model_id', 'modelId', 'ref', 'name'])
@@ -163,8 +168,10 @@ function Steps({ result, onRestart }) {
 // --------------------------------------------------------------------------
 // Ligne de modèle
 // --------------------------------------------------------------------------
-function ModelRow({ m, active, served, bench, busy, onUse, onBench, onPull, onCancel, installed }) {
+function ModelRow({ m, active, served, bench, busy, onUse, onBench, onPull, onCancel, installed, diskFree }) {
   const i = modelInfo(m)
+  const gb = sizeGb(i.size)
+  const noRoom = !installed && gb !== undefined && diskFree !== undefined && gb > diskFree - 5
   const downloading = /download|pull|progress/i.test(show(i.status))
   return jsxs('div', {
     style: {
@@ -191,7 +198,8 @@ function ModelRow({ m, active, served, bench, busy, onUse, onBench, onPull, onCa
               i.speed ? jsx(Chip, { children: show(i.speed) + (typeof i.speed === 'number' ? ' tok/s' : '') }) : null,
               i.context ? jsx(Chip, { children: 'Contexte ' + show(i.context) }) : null,
               i.status ? jsx(Chip, { tone: downloading ? 'warn' : undefined, children: show(i.status) }) : null,
-              served ? jsx(Chip, { tone: 'ok', children: 'Servi' }) : null
+              served ? jsx(Chip, { tone: 'ok', children: 'Servi' }) : null,
+              noRoom ? jsx(Chip, { tone: 'bad', children: `Pas assez de place sur le SSD (${diskFree} Go libres)` }) : null
             ]
           }),
           bench
@@ -260,6 +268,11 @@ function MagnitudePage() {
     try { setReco((await api('/recommend?limit=10')).models || []) } catch (e) { setError(errMsg(e)) }
   }, [])
 
+  const hasBin = Boolean(status?.bin)
+  useEffect(() => {
+    if (hasBin) { loadModels(); loadHardware(); loadReco() }
+  }, [hasBin, loadModels, loadHardware, loadReco])
+
   const loadJobs = useCallback(async () => {
     try {
       const j = (await api('/jobs')).jobs || []
@@ -300,6 +313,8 @@ function MagnitudePage() {
     setResult(r); return r
   }, 'Retour au moteur intégré')
 
+  const onInstall = desktop => act(() => api('/install', { method: 'POST', body: { desktop } }), 'Installation de Magnitude lancée')
+
   const onPull = id => act(() => api('/pull', { method: 'POST', body: { model: id } }), `Téléchargement lancé : ${id}`)
   const onCancel = id => act(() => api('/cancel', { method: 'POST', body: { model: id } }))
   const onServer = action => act(() => api('/server', { method: 'POST', body: { action } }))
@@ -327,9 +342,18 @@ function MagnitudePage() {
   const installedIds = new Set(models.map(m => modelInfo(m).id))
   const engine = status?.builtin_engine || []
 
+  const mc = status?.machine || {}
+  const diskFree = typeof mc.disk_free_gb === 'number' ? mc.disk_free_gb : undefined
+  const machineChips = [
+    mc.chip,
+    mc.memory_gb ? `${mc.memory_gb} Go de mémoire unifiée` : null,
+    mc.memory_used_gb ? `${mc.memory_used_gb} Go utilisés` : null,
+    diskFree !== undefined ? `${diskFree} Go libres sur le SSD` : null
+  ].filter(Boolean)
   const hwEntries = hardware && typeof hardware === 'object'
-    ? Object.entries(hardware).filter(([, v]) => v !== null && typeof v !== 'object').slice(0, 8)
+    ? Object.entries(hardware).filter(([, v]) => v !== null && typeof v !== 'object').slice(0, 6)
     : []
+  const installJob = jobs.find(j => j.kind === 'install' && j.running)
 
   return jsxs('div', {
     style: { maxWidth: 980, margin: '0 auto', padding: '40px 32px 80px', fontSize: 14 },
@@ -347,36 +371,6 @@ function MagnitudePage() {
             children: error
           })
         : null,
-
-      // ---- Serveur ----
-      jsx(Section, {
-        title: 'Serveur Magnitude',
-        right: jsx(Chip, { tone: status?.running ? 'ok' : 'bad', children: status ? (status.running ? 'En cours' : 'Arrêté') : '…' }),
-        children: jsxs('div', {
-          style: { display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center' },
-          children: [
-            jsxs('div', {
-              children: [
-                jsx('div', { style: { fontWeight: 600 }, children: status?.bin ? (status.version || 'CLI magnitude détecté') : 'CLI magnitude introuvable' }),
-                jsx(Muted, {
-                  children: status?.bin
-                    ? `${status.bin} · ${status.url}` + (status.served_models?.length ? ` · servi : ${status.served_models.join(', ')}` : '')
-                    : "Installe Magnitude depuis magnitude.dev, ou indique le chemin du binaire dans Réglages → Plugins → Magnitude."
-                })
-              ]
-            }),
-            jsxs('div', {
-              style: { display: 'flex', gap: 8 },
-              children: [
-                jsx(Button, { disabled: busy || !status?.bin, onClick: () => onServer('open_app'), children: "Ouvrir l'app" }),
-                status?.running
-                  ? jsx(Button, { disabled: busy, onClick: () => onServer('stop'), children: 'Arrêter' })
-                  : jsx(Button, { kind: 'primary', disabled: busy || !status?.bin, onClick: () => onServer('start'), children: 'Démarrer' })
-              ]
-            })
-          ]
-        })
-      }),
 
       // ---- Moteur actif ----
       jsx(Section, {
@@ -414,11 +408,71 @@ function MagnitudePage() {
         })
       }),
 
+      // ---- Installation ----
+      status && !status.bin
+        ? jsx(Section, {
+            title: 'Installer Magnitude',
+            right: jsx(Chip, { tone: 'bad', children: 'Non installé' }),
+            children: jsxs('div', {
+              style: { padding: 16, borderRadius: 8, border: `1px solid ${C.border}` },
+              children: [
+                jsx('div', { style: { fontWeight: 600, marginBottom: 4 }, children: "Magnitude n'est pas encore installé sur ce Mac" }),
+                jsx(Muted, {
+                  children: "Il faut Magnitude pour voir les modèles adaptés à ta machine, les télécharger et les faire tourner en streaming SSD. " +
+                    "L'installeur officiel (magnitude.dev) vérifie la signature Apple de l'app et l'empreinte du téléchargement, puis installe Magnitude dans Applications."
+                }),
+                jsxs('div', {
+                  style: { display: 'flex', gap: 8, marginTop: 12 },
+                  children: [
+                    jsx(Button, { kind: 'primary', disabled: busy || Boolean(installJob), onClick: () => onInstall(true), children: installJob ? 'Installation…' : 'Installer Magnitude' }),
+                    jsx(Button, { disabled: busy || Boolean(installJob), onClick: () => onInstall(false), title: 'Sans app desktop', children: 'CLI seulement' })
+                  ]
+                })
+              ]
+            })
+          })
+        : null,
+
+      // ---- Serveur ----
+      !status?.bin ? null : jsx(Section, {
+        title: 'Serveur Magnitude',
+        right: jsx(Chip, { tone: status?.running ? 'ok' : 'bad', children: status ? (status.running ? 'En cours' : 'Arrêté') : '…' }),
+        children: jsxs('div', {
+          style: { display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center' },
+          children: [
+            jsxs('div', {
+              children: [
+                jsx('div', { style: { fontWeight: 600 }, children: status?.bin ? (status.version || 'CLI magnitude détecté') : 'CLI magnitude introuvable' }),
+                jsx(Muted, {
+                  children: status?.bin
+                    ? `${status.bin} · ${status.url}` + (status.served_models?.length ? ` · servi : ${status.served_models.join(', ')}` : '')
+                    : "Installe Magnitude depuis magnitude.dev, ou indique le chemin du binaire dans Réglages → Plugins → Magnitude."
+                })
+              ]
+            }),
+            jsxs('div', {
+              style: { display: 'flex', gap: 8 },
+              children: [
+                jsx(Button, { disabled: busy || !status?.bin, onClick: () => onServer('open_app'), children: "Ouvrir l'app" }),
+                status?.running
+                  ? jsx(Button, { disabled: busy, onClick: () => onServer('stop'), children: 'Arrêter' })
+                  : jsx(Button, { kind: 'primary', disabled: busy || !status?.bin, onClick: () => onServer('start'), children: 'Démarrer' })
+              ]
+            })
+          ]
+        })
+      }),
+
       // ---- Machine ----
-      hwEntries.length
+      machineChips.length || hwEntries.length
         ? jsx(Section, {
             title: 'Cette machine',
-            children: jsx('div', { children: hwEntries.map(([k, v]) => jsx(Chip, { children: `${k} : ${show(v)}` }, k)) })
+            children: jsx('div', {
+              children: [
+                ...machineChips.map(t => jsx(Chip, { children: t }, t)),
+                ...hwEntries.map(([k, v]) => jsx(Chip, { children: `${k} : ${show(v)}` }, 'hw-' + k))
+              ]
+            })
           })
         : null,
 
@@ -446,7 +500,7 @@ function MagnitudePage() {
         : null,
 
       // ---- Modèles installés ----
-      jsx(Section, {
+      !status?.bin ? null : jsx(Section, {
         title: `Modèles installés${models.length ? ` (${models.length})` : ''}`,
         right: jsx(Button, { disabled: busy, onClick: loadModels, children: 'Actualiser' }),
         children: models.length
@@ -454,7 +508,7 @@ function MagnitudePage() {
               children: models.map(m => {
                 const i = modelInfo(m)
                 return jsx(ModelRow, {
-                  m, installed: true, busy,
+                  m, installed: true, busy, diskFree,
                   active: h.on_magnitude && h.default === i.id,
                   served: served.has(i.id),
                   bench: bench[i.id],
@@ -466,9 +520,9 @@ function MagnitudePage() {
       }),
 
       // ---- Ajouter ----
-      jsx(Section, {
-        title: 'Ajouter un modèle',
-        right: jsx(Button, { disabled: busy || !status?.bin, onClick: loadReco, children: 'Recommandés pour ce Mac' }),
+      !status?.bin ? null : jsx(Section, {
+        title: 'Modèles recommandés pour ce Mac',
+        right: jsx(Button, { disabled: busy, onClick: loadReco, children: 'Actualiser' }),
         children: jsxs('div', {
           children: [
             jsxs('div', {
@@ -490,7 +544,7 @@ function MagnitudePage() {
                     ? reco.map(m => {
                         const i = modelInfo(m)
                         return jsx(ModelRow, {
-                          m, installed: installedIds.has(i.id), busy,
+                          m, installed: installedIds.has(i.id), busy, diskFree,
                           active: h.on_magnitude && h.default === i.id,
                           served: served.has(i.id), bench: bench[i.id],
                           onUse, onBench, onPull, onCancel
@@ -583,6 +637,12 @@ export default {
       })
     }
 
-    ctx.registerSettingsPage?.({ id: 'settings', title: 'Magnitude', icon: 'server', render: () => jsx(SettingsPage, {}) })
+    ctx.registerSettingsPage?.({
+      id: 'magnitude',
+      title: 'Magnitude',
+      icon: 'server',
+      render: () => jsx(MagnitudePage, {}),
+      children: [{ id: 'advanced', title: 'Réglages avancés', render: () => jsx(SettingsPage, {}) }]
+    })
   }
 }

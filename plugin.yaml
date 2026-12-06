@@ -1,5 +1,5 @@
 name: hermes-magnitude
-version: "0.1.1"
+version: "0.2.0"
 description: >-
   Page Magnitude dans Hermes Desktop : installer, télécharger et utiliser des
   modèles MoE plus gros que la mémoire (streaming SSD), basculer en un clic

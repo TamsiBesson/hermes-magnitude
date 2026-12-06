@@ -58,6 +58,11 @@ def server(body: dict):
     raise HTTPException(status_code=400, detail="action attendue : start | stop | open_app")
 
 
+@router.post("/install")
+def install(body: dict | None = None):
+    return _guard(core.install_magnitude, bool((body or {}).get("desktop", True)))
+
+
 @router.post("/pull")
 def pull(body: dict):
     return _guard(core.pull, (body or {}).get("model", "").strip())
