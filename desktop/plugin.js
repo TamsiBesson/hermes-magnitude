@@ -41,12 +41,25 @@ const LAB_COLORS = ['#38bdf8', '#a78bfa', '#4dd4a8', '#fdba74', '#f2b8c6', '#7dd
 // Utilitaires
 // --------------------------------------------------------------------------
 const errMsg = e => e?.detail || e?.body?.detail || e?.data?.detail || e?.message || String(e)
+const STALE = "Le backend du plugin n'est pas à jour : redémarre la passerelle (hermes gateway restart)."
 async function api(path, opts) {
   if (!rest) throw new Error('Plugin non initialisé')
-  return rest(path, opts)
+  try {
+    return await rest(path, opts)
+  } catch (e) {
+    // Page plus récente que le backend servi par la passerelle → un seul message clair.
+    if (e?.status === 404 || /\b404\b/.test(String(e?.message || e))) throw new Error(STALE)
+    throw e
+  }
 }
 const post = (path, body = {}) => api(path, { method: 'POST', body })
-function notify(kind, message) { try { host?.notify?.({ kind, message }) } catch (_) {} }
+let lastToast = { msg: '', t: 0 }
+function notify(kind, message) {
+  const now = Date.now()
+  if (message === lastToast.msg && now - lastToast.t < 60000) return // pas de pile de notifications identiques
+  lastToast = { msg: message, t: now }
+  try { host?.notify?.({ kind, message }) } catch (_) {}
+}
 
 function size(bytes) {
   if (typeof bytes !== 'number' || !isFinite(bytes)) return '—'
