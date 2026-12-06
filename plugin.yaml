@@ -1,5 +1,5 @@
 name: hermes-magnitude
-version: "0.3.2"
+version: "0.3.3"
 description: >-
   Magnitude (magnitude.dev, Apache-2.0) dans Hermes : installe le CLI officiel,
   le fait tourner en arrière-plan et ajoute une page de modèles façon app
