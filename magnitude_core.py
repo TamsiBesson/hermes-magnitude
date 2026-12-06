@@ -619,6 +619,73 @@ def bench(model: str, context_tokens: int = 0, max_tokens: int = 200) -> dict[st
 
 
 # --------------------------------------------------------------------------- #
+# Machine (sans Magnitude)
+# --------------------------------------------------------------------------- #
+def _sysctl(name: str) -> str:
+    try:
+        return subprocess.run(["sysctl", "-n", name], capture_output=True, text=True,
+                              timeout=5).stdout.strip()
+    except Exception:
+        return ""
+
+
+def machine() -> dict[str, Any]:
+    info: dict[str, Any] = {}
+    chip = _sysctl("machdep.cpu.brand_string")
+    if chip:
+        info["chip"] = chip
+    mem = _sysctl("hw.memsize")
+    if mem.isdigit():
+        info["memory_gb"] = round(int(mem) / 1024**3)
+    try:
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+        page = 16384
+        first = out.splitlines()[0] if out else ""
+        if "page size of" in first:
+            page = int(first.split("page size of")[1].split()[0])
+        vals = {}
+        for line in out.splitlines()[1:]:
+            if ":" in line:
+                k, v = line.split(":", 1)
+                v = v.strip().rstrip(".")
+                if v.isdigit():
+                    vals[k.strip()] = int(v)
+        used = (vals.get("Pages active", 0) + vals.get("Pages wired down", 0)
+                + vals.get("Pages occupied by compressor", 0)) * page
+        if used:
+            info["memory_used_gb"] = round(used / 1024**3, 1)
+    except Exception:
+        pass
+    try:
+        du = shutil.disk_usage(str(Path.home()))
+        info["disk_free_gb"] = round(du.free / 1024**3)
+    except Exception:
+        pass
+    return info
+
+
+INSTALLER_URL = "https://magnitude.dev/install.sh"
+
+
+def install_magnitude(desktop: bool = True) -> dict[str, Any]:
+    """Lance l'installeur officiel de Magnitude (vérifie signature Apple + sha256)."""
+    script = data_dir() / "install.sh"
+    r = run(["curl", "-fsSL", "--proto", "=https", INSTALLER_URL, "-o", str(script)], timeout=60)
+    if r.returncode != 0:
+        raise MagnitudeError("Téléchargement de l'installeur impossible : " + (r.stderr or "").strip()[-300:])
+    args = ["sh", str(script)] + (["--desktop"] if desktop else [])
+    jid = uuid.uuid4().hex[:10]
+    log_path = data_dir() / f"job-{jid}.log"
+    proc = subprocess.Popen(args, stdout=open(log_path, "wb"), stderr=subprocess.STDOUT, env=_env(),
+                            **({} if IS_WINDOWS else {"start_new_session": True}))
+    with _LOCK:
+        _JOBS[jid] = {"id": jid, "kind": "install",
+                      "label": "Installation de Magnitude" + (" (app)" if desktop else " (CLI)"),
+                      "args": args, "proc": proc, "log": log_path, "started": time.time()}
+    return job_info(jid)
+
+
+# --------------------------------------------------------------------------- #
 # Vue d'ensemble
 # --------------------------------------------------------------------------- #
 def status() -> dict[str, Any]:
@@ -641,6 +708,7 @@ def status() -> dict[str, Any]:
         "hermes": hermes_model(),
         "hermes_home": str(hermes_home()),
         "builtin_engine": managed_llama_pids(),
+        "machine": machine(),
         "settings": {k: v for k, v in settings().items() if k != "api_key"},
     }
 
