@@ -75,6 +75,7 @@ def settings() -> dict[str, Any]:
         "url": (s.get("url") or os.environ.get("MAGNITUDE_URL") or DEFAULT_URL).rstrip("/"),
         "api_key": s.get("api_key") or os.environ.get("MAGNITUDE_API_KEY") or "",
         "free_memory": s.get("free_memory", True),
+        "background": s.get("background", True),
     }
 
 
@@ -82,7 +83,7 @@ def update_settings(new: dict[str, Any]) -> dict[str, Any]:
     with _LOCK:
         st = load_state()
         cur = st.get("settings", {})
-        for k in ("bin", "url", "api_key", "free_memory"):
+        for k in ("bin", "url", "api_key", "free_memory", "background"):
             if k in new:
                 cur[k] = new[k]
         st["settings"] = cur
@@ -235,61 +236,154 @@ def served_models() -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# Serveur Magnitude
+# Serveur Magnitude en arrière-plan
 # --------------------------------------------------------------------------- #
-def start_server(wait: float = 45.0) -> dict[str, Any]:
+# Sur macOS : un LaunchAgent utilisateur (aucun droit administrateur) lance `magnitude serve` à
+# l'ouverture de session et le relance s'il s'arrête. Ailleurs : processus détaché.
+SERVICE_LABEL = "dev.magnitude.serve.hermes"
+IS_MAC = sys.platform == "darwin"
+
+
+def _plist_path() -> Path:
+    return Path.home() / "Library" / "LaunchAgents" / f"{SERVICE_LABEL}.plist"
+
+
+def _launchctl(*args: str, timeout: float = 20) -> subprocess.CompletedProcess:
+    return subprocess.run(["launchctl", *args], capture_output=True, text=True, timeout=timeout)
+
+
+def _domain() -> str:
+    return f"gui/{os.getuid()}"
+
+
+def _write_plist(binary: str) -> Path:
+    logs = Path.home() / ".magnitude" / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    path_env = ":".join([str(Path(binary).parent), "/usr/bin", "/bin", "/usr/sbin", "/sbin",
+                         "/opt/homebrew/bin", "/usr/local/bin"])
+    plist = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{SERVICE_LABEL}</string>
+  <key>ProgramArguments</key><array><string>{binary}</string><string>serve</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>{path_env}</string></dict>
+  <key>StandardOutPath</key><string>{logs / "serve.log"}</string>
+  <key>StandardErrorPath</key><string>{logs / "serve.log"}</string>
+</dict>
+</plist>
+"""
+    p = _plist_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(plist)
+    return p
+
+
+def service_status() -> dict[str, Any]:
+    if not IS_MAC:
+        p = _SERVE.get("proc")
+        return {"kind": "process", "installed": False,
+                "running": bool(p and p.poll() is None)}
+    installed = _plist_path().exists()
+    loaded = False
+    pid = None
+    try:
+        r = _launchctl("print", f"{_domain()}/{SERVICE_LABEL}")
+        loaded = r.returncode == 0
+        for line in r.stdout.splitlines():
+            line = line.strip()
+            if line.startswith("pid = "):
+                pid = int(line.split("=")[1].strip())
+    except Exception:
+        pass
+    return {"kind": "launchagent", "label": SERVICE_LABEL, "installed": installed,
+            "loaded": loaded, "running": pid is not None, "pid": pid,
+            "plist": str(_plist_path())}
+
+
+def start_server(wait: float = 60.0) -> dict[str, Any]:
+    """Démarre le service en arrière-plan (sauf si un serveur répond déjà :
+    app Magnitude ou service officiel)."""
     if health():
         return {"running": True, "started": False}
-    with _LOCK:
-        p = _SERVE.get("proc")
-        if p is None or p.poll() is not None:
-            b = find_magnitude()
-            if not b:
-                raise MagnitudeError("CLI `magnitude` introuvable.")
-            log = open(data_dir() / "serve.log", "ab")
-            kwargs: dict[str, Any] = {"stdout": log, "stderr": subprocess.STDOUT, "env": _env()}
-            if IS_WINDOWS:
-                kwargs["creationflags"] = 0x00000200  # CREATE_NEW_PROCESS_GROUP
-            else:
-                kwargs["start_new_session"] = True
-            _SERVE["proc"] = subprocess.Popen([b, "serve"], **kwargs)
+    b = find_magnitude()
+    if not b:
+        raise MagnitudeError("CLI `magnitude` introuvable.")
+    if IS_MAC:
+        _write_plist(b)
+        st = service_status()
+        if not st["loaded"]:
+            r = _launchctl("bootstrap", _domain(), str(_plist_path()))
+            if r.returncode != 0 and "already" not in (r.stderr or "").lower():
+                raise MagnitudeError("launchctl bootstrap : " + (r.stderr or r.stdout).strip()[-300:])
+        _launchctl("kickstart", f"{_domain()}/{SERVICE_LABEL}")
+    else:
+        with _LOCK:
+            p = _SERVE.get("proc")
+            if p is None or p.poll() is not None:
+                log = open(data_dir() / "serve.log", "ab")
+                kwargs: dict[str, Any] = {"stdout": log, "stderr": subprocess.STDOUT, "env": _env()}
+                if IS_WINDOWS:
+                    kwargs["creationflags"] = 0x00000200
+                else:
+                    kwargs["start_new_session"] = True
+                _SERVE["proc"] = subprocess.Popen([b, "serve"], **kwargs)
     deadline = time.time() + wait
     while time.time() < deadline:
         if health():
             return {"running": True, "started": True}
-        p = _SERVE.get("proc")
-        if p is not None and p.poll() is not None:
-            break
         time.sleep(0.5)
-    return {"running": health(), "started": True, "log": tail(data_dir() / "serve.log")}
+    return {"running": health(), "started": True, "log": tail(_serve_log())}
 
 
-def stop_server() -> dict[str, Any]:
-    with _LOCK:
-        p = _SERVE.get("proc")
-        if p is not None and p.poll() is None:
-            p.terminate()
-            try:
-                p.wait(10)
-            except subprocess.TimeoutExpired:
-                p.kill()
-            _SERVE["proc"] = None
-            return {"stopped": True}
-    # Serveur lancé ailleurs (app desktop Magnitude) : on décharge juste les modèles.
-    try:
-        mag(["models", "stop"], timeout=30)
-    except MagnitudeError:
-        pass
-    return {
-        "stopped": False,
-        "note": "Serveur lancé hors du plugin (app Magnitude) : modèles déchargés, "
-        "quitte l'app Magnitude pour l'arrêter complètement.",
-    }
+def _serve_log() -> Path:
+    if IS_MAC:
+        return Path.home() / ".magnitude" / "logs" / "serve.log"
+    return data_dir() / "serve.log"
 
 
-def open_app() -> dict[str, Any]:
-    r = mag(["app", "open"], timeout=30)
-    return {"ok": r.returncode == 0, "output": (r.stdout or r.stderr).strip()[-500:]}
+def stop_server(disable_autostart: bool = False) -> dict[str, Any]:
+    stopped = False
+    if IS_MAC:
+        if service_status()["loaded"]:
+            _launchctl("bootout", f"{_domain()}/{SERVICE_LABEL}")
+            stopped = True
+        if disable_autostart:
+            _plist_path().unlink(missing_ok=True)
+    else:
+        with _LOCK:
+            p = _SERVE.get("proc")
+            if p is not None and p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(10)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                _SERVE["proc"] = None
+                stopped = True
+    if not stopped and health():
+        try:
+            mag(["models", "stop"], timeout=30)
+        except MagnitudeError:
+            pass
+        return {"stopped": False, "note": "Le serveur tourne hors du plugin (app Magnitude ou "
+                "service officiel) : modèles déchargés seulement."}
+    return {"stopped": stopped, "autostart": _plist_path().exists() if IS_MAC else False}
+
+
+def set_autostart(enabled: bool) -> dict[str, Any]:
+    if not IS_MAC:
+        raise MagnitudeError("Démarrage automatique disponible sur macOS uniquement.")
+    if enabled:
+        b = find_magnitude()
+        if not b:
+            raise MagnitudeError("CLI `magnitude` introuvable.")
+        _write_plist(b)
+        return start_server()
+    return stop_server(disable_autostart=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -665,36 +759,79 @@ def machine() -> dict[str, Any]:
 
 
 INSTALLER_URL = "https://magnitude.dev/install.sh"
+_BOOT: dict[str, Any] = {"phase": "idle", "error": None, "started": None, "thread": None}
 
 
-def install_magnitude(desktop: bool = True) -> dict[str, Any]:
-    """Lance l'installeur officiel de Magnitude (vérifie signature Apple + sha256)."""
-    script = data_dir() / "install.sh"
-    r = run(["curl", "-fsSL", "--proto", "=https", INSTALLER_URL, "-o", str(script)], timeout=60)
-    if r.returncode != 0:
-        raise MagnitudeError("Téléchargement de l'installeur impossible : " + (r.stderr or "").strip()[-300:])
-    args = ["sh", str(script)] + (["--desktop"] if desktop else [])
-    jid = uuid.uuid4().hex[:10]
-    log_path = data_dir() / f"job-{jid}.log"
-    proc = subprocess.Popen(args, stdout=open(log_path, "wb"), stderr=subprocess.STDOUT, env=_env(),
-                            **({} if IS_WINDOWS else {"start_new_session": True}))
+def _boot_log() -> Path:
+    return data_dir() / "bootstrap.log"
+
+
+def _boot_set(phase: str, error: str | None = None) -> None:
+    _BOOT["phase"] = phase
+    _BOOT["error"] = error
+    with open(_boot_log(), "a") as f:
+        f.write(f"[{time.strftime('%H:%M:%S')}] {phase}{(' : ' + error) if error else ''}\n")
+
+
+def _bootstrap() -> None:
+    try:
+        if not find_magnitude():
+            _boot_set("installing")
+            script = data_dir() / "install.sh"
+            r = run(["curl", "-fsSL", "--proto", "=https", INSTALLER_URL, "-o", str(script)], timeout=120)
+            if r.returncode != 0:
+                raise MagnitudeError("téléchargement de l'installeur : " + (r.stderr or "").strip()[-300:])
+            # Installeur officiel, CLI seul : ~/.magnitude/cli + ~/.magnitude/bin, sans droits administrateur.
+            with open(_boot_log(), "ab") as log:
+                rc = subprocess.run(["sh", str(script)], stdout=log, stderr=subprocess.STDOUT,
+                                    env=_env(), timeout=1800).returncode
+            if rc != 0 or not find_magnitude():
+                raise MagnitudeError(f"l'installeur a échoué (code {rc}), voir bootstrap.log")
+        if load_state().get("settings", {}).get("background", True):
+            _boot_set("starting")
+            res = start_server(wait=120)
+            if not res.get("running"):
+                raise MagnitudeError("le service ne répond pas : " + (res.get("log") or "")[-300:])
+        _boot_set("ready")
+    except Exception as e:  # noqa: BLE001
+        _boot_set("failed", str(e))
+
+
+def ensure_bootstrap(force: bool = False) -> dict[str, Any]:
+    """Installe le CLI Magnitude et lance le service, une fois, en tâche de fond."""
     with _LOCK:
-        _JOBS[jid] = {"id": jid, "kind": "install",
-                      "label": "Installation de Magnitude" + (" (app)" if desktop else " (CLI)"),
-                      "args": args, "proc": proc, "log": log_path, "started": time.time()}
-    return job_info(jid)
+        t = _BOOT.get("thread")
+        if t is not None and t.is_alive():
+            return bootstrap_status()
+        if not force and _BOOT["phase"] in ("ready",) and find_magnitude():
+            return bootstrap_status()
+        _BOOT["started"] = time.time()
+        t = threading.Thread(target=_bootstrap, name="magnitude-bootstrap", daemon=True)
+        _BOOT["thread"] = t
+        t.start()
+    return bootstrap_status()
+
+
+def bootstrap_status() -> dict[str, Any]:
+    return {"phase": _BOOT["phase"], "error": _BOOT["error"],
+            "running": bool(_BOOT.get("thread") and _BOOT["thread"].is_alive()),
+            "log": tail(_boot_log(), 1500)}
 
 
 # --------------------------------------------------------------------------- #
 # Vue d'ensemble
 # --------------------------------------------------------------------------- #
+_VERSION: dict[str, str | None] = {}
+
+
 def status() -> dict[str, Any]:
     b = find_magnitude()
-    version = None
-    if b:
+    version = _VERSION.get(b) if b else None
+    if b and b not in _VERSION:
         try:
             r = run([b, "--version"], timeout=15)
-            version = (r.stdout or r.stderr).strip().splitlines()[0] if (r.stdout or r.stderr) else None
+            out = (r.stdout or r.stderr).strip()
+            version = _VERSION[b] = out.splitlines()[0] if out else None
         except MagnitudeError:
             pass
     up = health()
@@ -704,7 +841,8 @@ def status() -> dict[str, Any]:
         "running": up,
         "url": settings()["url"],
         "served_models": served_models() if up else [],
-        "plugin_started_server": bool(_SERVE.get("proc") and _SERVE["proc"].poll() is None),
+        "service": service_status(),
+        "bootstrap": bootstrap_status(),
         "hermes": hermes_model(),
         "hermes_home": str(hermes_home()),
         "builtin_engine": managed_llama_pids(),
@@ -713,14 +851,156 @@ def status() -> dict[str, Any]:
     }
 
 
-def hardware() -> Any:
-    return mag_json(["hardware"], timeout=60)
+# --------------------------------------------------------------------------- #
+# Données Magnitude (CLI --json) mises à plat pour la page
+# --------------------------------------------------------------------------- #
+def _tag(x: Any) -> str | None:
+    return x.get("_tag") if isinstance(x, dict) else None
 
 
-def models(include_all: bool = False) -> list[Any]:
+def _speed(perf: Any, context: int | None) -> float | None:
+    """Débit estimé dans une longue conversation d'agent (~50k tokens, borné au contexte)."""
+    if _tag(perf) != "Estimated":
+        return None
+    samples = [x for x in perf.get("samples") or [] if isinstance(x, dict)]
+    if not samples:
+        return None
+    target = min(50_000, context or 50_000)
+    best = min(samples, key=lambda x: abs((x.get("contextTokens") or 0) - target))
+    v = best.get("estimatedTokensPerSecond")
+    return round(float(v), 1) if v else None
+
+
+def _model_view(m: dict[str, Any]) -> dict[str, Any]:
+    pres = m.get("presentation") or {}
+    dev = pres.get("developer") or {}
+    serving = m.get("servingState") or {}
+    acq = m.get("acquisitionState") or {}
+    meta = serving.get("metadata") or {}
+    assess = serving.get("assessment") or {}
+    a_tag = _tag(assess)
+    v: dict[str, Any] = {
+        "id": m.get("modelId"),
+        "name": pres.get("displayName") or m.get("modelId"),
+        "variant": pres.get("variantLabel"),
+        "description": pres.get("description") or "",
+        "developer": dev.get("name"),
+        "lab": dev.get("lab"),
+        "country": dev.get("country"),
+        "source": pres.get("sourceLabel"),
+        "urls": pres.get("sourceUrls") or [],
+        "quant": meta.get("quantizationName") or meta.get("quantization"),
+        "size_bytes": m.get("storageBytes") or meta.get("storageBytes") or 0,
+        "max_context": meta.get("maximumContextLength"),
+        "drafter": bool(m.get("drafter")),
+        "serving": _tag(serving),
+        "fit": {"Fits": "fits", "DoesNotFit": "no_fit", "Unsupported": "unsupported"}.get(a_tag or "", None),
+        "context": None, "speed": None, "floor_speed": None, "streamed": False,
+        "placement": None, "deficit_bytes": None, "measuring": False,
+        "state": _tag(acq) or "NotInstalled", "progress": None, "residency": None,
+        "load_fraction": None, "allocation": None,
+    }
+    if a_tag == "Fits":
+        ctx = (assess.get("served") or {}).get("contextLength")
+        res = assess.get("residency") or {}
+        v["context"] = ctx
+        v["streamed"] = _tag(res) == "Streamed"
+        perf = res.get("performance")
+        v["measuring"] = _tag(perf) == "Pending"
+        v["speed"] = _speed(perf, ctx)
+        v["floor_speed"] = _speed(res.get("floorPerformance"), ctx) if v["streamed"] else None
+        pl = assess.get("placement") or {}
+        v["placement"] = {"memory": (pl.get("deviceBytes") or 0) + (pl.get("hostBytes") or 0),
+                          "disk": (pl.get("diskBytes") or 0) + (pl.get("lookupDiskBytes") or 0)}
+    elif a_tag == "DoesNotFit":
+        v["deficit_bytes"] = assess.get("deficitBytes")
+    prog = acq.get("progress") if isinstance(acq.get("progress"), dict) else None
+    if v["state"] in ("Installing", "Updating") and prog:
+        v["progress"] = {"stage": prog.get("stage"), "done": prog.get("completedBytes"),
+                         "total": prog.get("totalBytes"), "bps": prog.get("bytesPerSecond")}
+    elif v["state"] == "Optimizing" and prog:
+        v["progress"] = {"stage": prog.get("stage"), "done": prog.get("completed"), "total": prog.get("total")}
+    rs = acq.get("residencyState")
+    if isinstance(rs, dict):
+        v["residency"] = _tag(rs)
+        if _tag(rs) == "Loading":
+            v["load_fraction"] = rs.get("fraction")
+        alloc = rs.get("allocation") if _tag(rs) == "Ready" else None
+        if isinstance(alloc, dict):
+            doms = alloc.get("memoryDomains") or []
+            st = alloc.get("streaming") or {}
+            v["allocation"] = {
+                "context": alloc.get("contextWindowTokens"),
+                "weights": sum(d.get("modelBytes") or 0 for d in doms),
+                "cache": sum(d.get("contextBytes") or 0 for d in doms),
+                "runtime": sum((d.get("computeBytes") or 0) + (d.get("auxiliaryBytes") or 0) for d in doms),
+                "streaming": {"slots": st.get("slots"), "experts": st.get("experts"),
+                              "disk_bytes": st.get("diskBytes")} if st else None,
+            }
+    return v
+
+
+def hardware() -> dict[str, Any]:
+    doc = mag_json(["hardware"], timeout=60) or {}
+    hw = doc.get("hardware") if isinstance(doc, dict) and "hardware" in doc else doc
+    hw = hw if isinstance(hw, dict) else {}
+    doms = hw.get("memoryDomains") or []
+    uni = next((d for d in doms if d.get("kind") == "UnifiedMemory"), doms[0] if doms else {})
+    cur = doc.get("currentModel") if isinstance(doc, dict) else None
+    return {
+        "product": hw.get("productName"),
+        "processor": hw.get("processor"),
+        "cores": hw.get("chipCores"),
+        "memory_total": uni.get("totalBytes") or hw.get("totalSystemMemoryBytes"),
+        "memory_available": uni.get("availableBytes"),
+        "unified": uni.get("kind") == "UnifiedMemory",
+        "storage_free": (hw.get("modelStorage") or {}).get("freeBytes"),
+        "current": _model_view(cur) if isinstance(cur, dict) else None,
+    }
+
+
+def models(include_all: bool = False) -> dict[str, Any]:
     args = ["models", "list"] + (["--all"] if include_all else [])
-    return as_list(mag_json(args, timeout=60))
+    doc = mag_json(args, timeout=60)
+    if isinstance(doc, list):
+        doc = {"models": doc}
+    doc = doc if isinstance(doc, dict) else {}
+    return {
+        "initializing": bool(doc.get("initializing")),
+        "models": [_model_view(m) for m in doc.get("models") or [] if isinstance(m, dict)],
+        "hidden": [_model_view(m) for m in doc.get("hidden") or [] if isinstance(m, dict)],
+        "unsupported": [{"name": u.get("displayName"), "reasons": u.get("reasons")}
+                        for u in doc.get("unsupported") or [] if isinstance(u, dict)],
+        "warnings": doc.get("warnings") or [],
+    }
 
 
-def recommend(limit: int = 10) -> list[Any]:
-    return as_list(mag_json(["models", "recommend", "--limit", str(limit)], timeout=120))
+def recommend(limit: int = 10) -> dict[str, Any]:
+    doc = mag_json(["models", "recommend", "--limit", str(limit)], timeout=180)
+    doc = doc if isinstance(doc, dict) else {"models": doc or []}
+    out = []
+    for r in doc.get("models") or []:
+        if not isinstance(r, dict):
+            continue
+        m = r.get("model") if isinstance(r.get("model"), dict) else r
+        v = _model_view(m)
+        v["meets_target"] = r.get("meetsTarget")
+        v["rungs"] = r.get("rungs") or []
+        out.append(v)
+    return {"initializing": bool(doc.get("initializing")), "models": out}
+
+
+def load(model: str) -> dict[str, Any]:
+    return start_job("load", ["models", "load", model], f"Chargement de {model}")
+
+
+def stop_model(model: str | None = None) -> dict[str, Any]:
+    r = mag(["models", "stop", *([model] if model else [])], timeout=60)
+    return {"ok": r.returncode == 0, "output": (r.stdout or r.stderr).strip()[-400:]}
+
+
+def remove(model: str) -> dict[str, Any]:
+    r = mag(["models", "rm", model], timeout=120)
+    if r.returncode != 0:
+        raise MagnitudeError((r.stderr or r.stdout).strip()[-400:])
+    return {"ok": True}
