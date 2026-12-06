@@ -16,6 +16,13 @@ import magnitude_core as core  # noqa: E402
 
 router = APIRouter()
 
+# Le plugin vient d'être chargé par la passerelle : on installe Magnitude (CLI)
+# et on lance son service en arrière-plan si ce n'est pas déjà fait.
+try:
+    core.ensure_bootstrap()
+except Exception:  # noqa: BLE001  ne jamais empêcher le chargement des routes
+    pass
+
 
 def _guard(fn, *a, **kw) -> Any:
     try:
@@ -33,17 +40,17 @@ def status():
 
 @router.get("/hardware")
 def hardware():
-    return {"hardware": _guard(core.hardware)}
+    return _guard(core.hardware)
 
 
 @router.get("/models")
 def models(all: int = 0):
-    return {"models": _guard(core.models, bool(all))}
+    return _guard(core.models, bool(all))
 
 
 @router.get("/recommend")
 def recommend(limit: int = 10):
-    return {"models": _guard(core.recommend, limit)}
+    return _guard(core.recommend, limit)
 
 
 @router.post("/server")
@@ -53,14 +60,29 @@ def server(body: dict):
         return _guard(core.start_server)
     if action == "stop":
         return _guard(core.stop_server)
-    if action == "open_app":
-        return _guard(core.open_app)
-    raise HTTPException(status_code=400, detail="action attendue : start | stop | open_app")
+    if action == "autostart":
+        return _guard(core.set_autostart, bool(body.get("enabled", True)))
+    raise HTTPException(status_code=400, detail="action attendue : start | stop | autostart")
 
 
-@router.post("/install")
-def install(body: dict | None = None):
-    return _guard(core.install_magnitude, bool((body or {}).get("desktop", True)))
+@router.post("/bootstrap")
+def bootstrap(body: dict | None = None):
+    return _guard(core.ensure_bootstrap, True)
+
+
+@router.post("/load")
+def load(body: dict):
+    return _guard(core.load, (body or {}).get("model", "").strip())
+
+
+@router.post("/stop")
+def stop(body: dict | None = None):
+    return _guard(core.stop_model, ((body or {}).get("model") or "").strip() or None)
+
+
+@router.post("/remove")
+def remove(body: dict):
+    return _guard(core.remove, (body or {}).get("model", "").strip())
 
 
 @router.post("/pull")

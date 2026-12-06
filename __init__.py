@@ -46,13 +46,19 @@ def run_command(argv: list[str]) -> str:
                 f"CLI : {s['bin'] or 'introuvable'} {s['version'] or ''}".rstrip(),
                 f"Hermes : {h['provider']} / {h['default']}",
                 f"Moteur intégré : {len(s['builtin_engine'])} llama-server actif(s)",
+                f"Installation auto : {s['bootstrap']['phase']}"
+                + (f" ({s['bootstrap']['error']})" if s['bootstrap'].get('error') else ""),
             ]
             if s["served_models"]:
                 lines.append("Servis : " + ", ".join(s["served_models"]))
             return "\n".join(lines)
         if cmd == "models":
-            ms = core.models()
-            return "\n".join(f"- {_model_name(m)}" for m in ms) or "Aucun modèle installé."
+            ms = core.models()["models"]
+            return "\n".join(
+                f"- {m['name']}{' · ' + m['quant'] if m.get('quant') else ''}"
+                f"{' · ~' + str(m['speed']) + ' tok/s' if m.get('speed') else ''}"
+                f"{' · en cours' if m.get('residency') == 'Ready' else ''}"
+                for m in ms) or "Aucun modèle installé."
         if cmd == "use":
             if not arg:
                 return "Usage : /magnitude use <modèle>"
