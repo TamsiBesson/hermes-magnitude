@@ -1,0 +1,11 @@
+name: hermes-magnitude
+version: "0.1.0"
+description: >-
+  Page Magnitude dans Hermes Desktop : installer, télécharger et utiliser des
+  modèles MoE plus gros que la mémoire (streaming SSD), basculer en un clic
+  entre Magnitude et le moteur llama.cpp intégré, mesurer tok/s et délai
+  avant le premier token.
+author: TamsiBesson
+homepage: https://github.com/TamsiBesson/hermes-magnitude
+requires_hermes: ">=0.21.5"
+tags: [local-models, inference, magnitude, moe]
