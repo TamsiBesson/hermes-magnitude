@@ -120,8 +120,9 @@ def find_magnitude() -> str | None:
         return found
     for c in (
         Path.home() / ".magnitude" / "bin" / "magnitude",
-        Path("/Applications/Magnitude.app/Contents/Resources/bin/magnitude"),
-        Path("/Applications/Magnitude.app/Contents/MacOS/magnitude"),
+        # App desktop : le CLI est livré dans le bundle (cf. install.sh officiel).
+        Path("/Applications/Magnitude.app/Contents/Resources/magnitude"),
+        Path.home() / "Applications" / "Magnitude.app" / "Contents" / "Resources" / "magnitude",
     ):
         if c.exists():
             return str(c)
