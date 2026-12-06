@@ -251,7 +251,7 @@ function Placement({ m }) {
       jsx(Bar, { height: 8, parts: [{ value: p.memory, color: M.blue }, { value: p.disk, color: M.s500 }] }),
       jsx(Legend, { items: [
         { color: M.blue, value: size(p.memory), label: 'en mémoire' },
-        p.disk ? { color: M.s500, value: size(p.disk), label: 'lus depuis le SSD (experts froids)' } : null
+        p.disk ? { color: M.s500, value: size(p.disk), label: m.streamed ? 'lus depuis le SSD (experts froids)' : 'lus depuis le SSD à la demande' } : null
       ] }),
       m.streamed && m.floor_speed
         ? jsx('p', { style: { margin: '8px 0 0', fontSize: 11, color: M.s500 }, children: `Entre ${speed(m.floor_speed)} et ${speed(m.speed)} selon les experts gardés en mémoire.` })
