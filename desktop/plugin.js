@@ -306,7 +306,7 @@ function StatusCard({ status, hw, models, busy, onStartStop, onUse, onBack, onRe
           style: { display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 500 },
           children: [
             failed ? jsx(Dot, { color: M.red }) : jsx(Dot, { spin: true }),
-            failed ? "L'installation de Magnitude a échoué" : 'Installation de Magnitude (CLI) en arrière-plan…'
+            failed ? "L'installation de Magnitude a échoué" : boot.phase === 'waiting' ? 'Installation de Magnitude en cours dans un autre profil Hermes…' : 'Installation de Magnitude (CLI) en arrière-plan…'
           ]
         }),
         jsx('p', {
