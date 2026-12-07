@@ -1,6 +1,6 @@
-<img src="docs/icon.png" alt="" width="96" align="right">
-
 # hermes-magnitude
+
+![Magnitude for Hermes Agent](docs/banner.jpg)
 
 A [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin for **[Magnitude](https://magnitude.dev)**:
 it installs the Magnitude CLI, runs it as a background service and adds a Magnitude-style
@@ -49,6 +49,22 @@ installed only once.
 
 Also available in chats (`/magnitude status|models|use|back|bench|start|stop`) and in the
 terminal (`hermes magnitude …`).
+
+## Disclosure
+
+What the plugin does on your machine, so you know before installing:
+
+- **Network:** downloads `https://magnitude.dev/install.sh` (the official installer, which verifies
+  what it downloads) and the Magnitude CLI from Magnitude's GitHub releases; model downloads go to
+  Hugging Face through Magnitude, only when you click Download.
+- **Shell commands:** runs that installer (`sh`), the `magnitude` CLI, `launchctl` (macOS service),
+  `ps` and `sysctl`/`vm_stat` (memory figures), and `hermes config set` to switch models.
+- **Background process:** `magnitude serve`, kept alive by a per-user LaunchAgent; untick
+  "Run Magnitude in the background" in Advanced settings to remove it.
+- **Files outside the plugin:** `~/.magnitude` (CLI, logs), `~/Library/LaunchAgents/dev.magnitude.serve.hermes.plist`,
+  and the active profile's `config.yaml` (model, `local_runtime.enabled`) when you switch engines.
+  Switching to Magnitude stops Hermes' own `llama-server` to free memory (optional).
+- **No telemetry, no credentials** read or stored by the plugin.
 
 ## Languages
 
