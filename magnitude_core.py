@@ -155,7 +155,8 @@ def step(key: str, **vars: Any) -> dict[str, Any]:
 def hermes_language() -> str:
     cfg = read_config()
     disp = cfg.get("display") if isinstance(cfg.get("display"), dict) else {}
-    return i18n.normalize(disp.get("language") or os.environ.get("HERMES_LANGUAGE"))
+    # Same order as Hermes: HERMES_LANGUAGE > display.language > en.
+    return i18n.normalize(os.environ.get("HERMES_LANGUAGE") or disp.get("language"))
 
 
 def run(cmd: list[str], timeout: float = 60) -> subprocess.CompletedProcess:
