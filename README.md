@@ -1,86 +1,110 @@
 # hermes-magnitude
 
-> Hermes Agent plugin for **[Magnitude](https://magnitude.dev)** ([magnitudedev/magnitude](https://github.com/magnitudedev/magnitude), Apache-2.0): installs the Magnitude CLI, runs it as a background service, and brings a Magnitude-style models page into Hermes Desktop — run MoE models larger than your memory (SSD expert streaming), switch Hermes between engines in one click. Docs below are in French.
+A [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin for **[Magnitude](https://magnitude.dev)**:
+it installs the Magnitude CLI, runs it as a background service and adds a Magnitude-style
+models page to Hermes Desktop. Run MoE models larger than your memory (SSD expert streaming)
+and switch Hermes between engines in one click.
 
-## Crédits
+![Preview of the page (sample data)](docs/preview.png)
 
-Tout le travail d'inférence est fait par **[Magnitude](https://magnitude.dev)**, le moteur
-d'inférence local open source de Magnitude AI : profilage de la machine, recommandations,
-noyaux ajustés au matériel, streaming des experts MoE depuis le SSD.
+## Credits
 
-- Site : https://magnitude.dev · Documentation : https://docs.magnitude.dev
-- Code source : https://github.com/magnitudedev/magnitude (licence Apache-2.0)
+All the inference work is done by **[Magnitude](https://magnitude.dev)**, the open-source local
+inference engine by Magnitude AI: machine profiling, recommendations, hardware-tuned kernels,
+streaming of MoE experts from the SSD.
 
-Ce plugin est un projet indépendant, **non affilié à Magnitude AI ni à Nous Research**.
-Il n'embarque aucun code de Magnitude : il installe le CLI officiel avec l'installeur officiel,
-le pilote via ses commandes documentées (`magnitude … --json`) et reprend la présentation de
-l'app Magnitude (palette, cartes de modèles, carte mémoire) dans une page Hermes.
+- Website: https://magnitude.dev · Docs: https://docs.magnitude.dev
+- Source code: https://github.com/magnitudedev/magnitude (Apache-2.0 license)
 
-![Aperçu de la page (données d'exemple)](docs/apercu.png)
+This plugin is an independent project, **not affiliated with Magnitude AI or Nous Research**.
+It bundles no Magnitude code: it installs the official CLI with the official installer, drives
+it through its documented commands (`magnitude … --json`) and follows the look of the Magnitude
+app (palette, model cards, memory card) in a Hermes page.
 
-## Ce que fait le plugin
+## What it does
 
-**À l'installation, sans rien demander :**
-1. télécharge l'installeur officiel (`https://magnitude.dev/install.sh`) et installe le **CLI seul**
-   dans `~/.magnitude` (pas d'app, aucun droit administrateur) ;
-2. lance `magnitude serve` **en arrière-plan** : sur macOS, un LaunchAgent utilisateur
-   (`~/Library/LaunchAgents/dev.magnitude.serve.hermes.plist`) qui démarre avec la session et
-   relance le serveur s'il s'arrête.
+**On install, with no prompt:**
+1. downloads the official installer (`https://magnitude.dev/install.sh`) and installs the
+   **CLI only** in `~/.magnitude` (no app, no administrator rights);
+2. runs `magnitude serve` **in the background**: on macOS, a per-user LaunchAgent
+   (`~/Library/LaunchAgents/dev.magnitude.serve.hermes.plist`) that starts at login and
+   restarts the server if it stops.
 
-Si l'app Magnitude ou le service officiel tournent déjà, le plugin les utilise tels quels.
+If the Magnitude app or the official service is already running, the plugin uses it as is.
+When several Hermes profiles load the plugin at once, a lock makes sure Magnitude is
+installed only once.
 
-**Dans Hermes Desktop** (Réglages → Plugins → Magnitude, ou « Magnitude » dans la barre latérale) :
-- **carte d'état** : modèle chargé, mémoire unifiée (poids · cache · calcul · autres apps · libre),
-  part des experts gardés en mémoire en streaming, modèle utilisé par Hermes ;
-- **Tes modèles** : vitesse estimée sur une longue conversation, taille, état
-  (Charger · En cours · Arrêter · progression du téléchargement), mesure réelle
-  (délai avant 1er token + tok/s, en prompt court ou ~30k tokens) ;
-- **Recommandés pour ta machine** : la sélection de Magnitude, avec la répartition
-  mémoire / SSD de chaque modèle et une alerte si le SSD manque de place ;
-- **Utiliser dans Hermes** : Hermes passe sur `custom:magnitude`, le moteur llama.cpp intégré est
-  coupé pour libérer la mémoire ; **Revenir au moteur intégré** remet tout comme avant.
+**In Hermes Desktop** (Settings → Plugins → Magnitude, or "Magnitude" in the sidebar):
+- **status card**: loaded model, unified memory (weights · cache · compute · other apps · free),
+  share of experts kept in memory when streaming, model Hermes is using;
+- **Your models**: estimated speed in a long conversation, size, state
+  (Load · Running · Stop · download progress), real measurement
+  (time to first token + tok/s, short prompt or ~30k tokens);
+- **Recommended for your machine**: Magnitude's picks, with each model's memory / SSD split
+  and a warning when the SSD lacks space;
+- **Use in Hermes**: Hermes switches to `custom:magnitude` and the built-in llama.cpp engine is
+  stopped to free memory; **Back to the built-in engine** restores everything.
 
-Aussi en conversation (`/magnitude status|models|use|back|bench|start|stop`) et dans le terminal
-(`hermes magnitude …`).
+Also available in chats (`/magnitude status|models|use|back|bench|start|stop`) and in the
+terminal (`hermes magnitude …`).
 
-## Installation
+## Languages
+
+English by default. The page and the `/magnitude` command follow Hermes' language:
+**English, French, German, Spanish, Japanese, Simplified Chinese, Traditional Chinese,
+Russian and Arabic** (right-to-left layout). Any missing string falls back to English.
+
+Only the English and French texts were written by a native speaker; the other translations
+were made by AI and have not been proofread yet. Corrections are welcome: page strings are in
+`MESSAGES` at the top of `desktop/plugin.js`, backend and command strings in `magnitude_i18n.py`.
+
+## Install
 
 ```bash
 hermes plugins install TamsiBesson/hermes-magnitude --enable
-# pour un profil précis :
-hermes -p <profil> plugins install TamsiBesson/hermes-magnitude --enable
+# for a specific profile:
+hermes -p <profile> plugins install TamsiBesson/hermes-magnitude --enable
 ```
 
-Puis, si la page n'apparaît pas tout de suite : Réglages → Plugins → Desktop plugins → activer
-**hermes-magnitude**, et `hermes gateway restart`.
+If the page does not show up right away: Settings → Plugins → Desktop plugins → enable
+**hermes-magnitude**, then `hermes gateway restart`.
 
-## Réglages avancés
+## Advanced settings
 
-Réglages → Plugins → Magnitude → Réglages avancés :
-- service en arrière-plan (démarrage avec la session macOS) — activé par défaut ;
-- couper le moteur llama.cpp de Hermes en passant sur Magnitude — activé par défaut ;
-- chemin du CLI, URL du serveur, clé API (serveur distant).
+Settings → Plugins → Magnitude → Advanced settings:
+- run in the background (macOS service started at login) — on by default;
+- stop Hermes' llama.cpp engine when switching to Magnitude — on by default;
+- CLI path, server URL, API key (remote server).
 
-Pour tout retirer : décocher le service en arrière-plan (supprime le LaunchAgent), désinstaller
-le plugin, puis suivre la désinstallation de Magnitude dans sa documentation.
+To remove everything: untick the background service (removes the LaunchAgent), uninstall the
+plugin, then follow the uninstall steps in Magnitude's documentation.
 
-## Structure
+## Layout
 
 ```
 hermes-magnitude/
-├── plugin.yaml            manifeste
+├── plugin.yaml            manifest
 ├── __init__.py            /magnitude + `hermes magnitude`
-├── magnitude_core.py      installation, service, CLI Magnitude, bascule Hermes, mesure
+├── magnitude_core.py      install, service, Magnitude CLI, Hermes switch, benchmark
+├── magnitude_i18n.py      backend and command messages (9 languages)
 ├── dashboard/
 │   ├── manifest.json      { "name": "hermes-magnitude", "api": "plugin_api.py" }
-│   └── plugin_api.py      routes REST → /api/plugins/hermes-magnitude/*
-├── desktop/plugin.js      page, barre latérale, palette, badge du menu des modèles, réglages
-└── docs/apercu.png
+│   └── plugin_api.py      REST routes → /api/plugins/hermes-magnitude/*
+├── desktop/plugin.js      page, sidebar, palette, model-menu badge, settings, page strings
+└── docs/preview.png
 ```
 
-Journaux : `<HERMES_HOME>/plugin-data/magnitude/bootstrap.log` (installation) et
-`~/.magnitude/logs/serve.log` (serveur).
+Logs: `<HERMES_HOME>/plugin-data/magnitude/bootstrap.log` (install) and
+`~/.magnitude/logs/serve.log` (server).
 
-## Licence
+## En français
 
-Plugin : MIT. Magnitude : Apache-2.0, © Magnitude AI — https://github.com/magnitudedev/magnitude
+Plugin Hermes pour [Magnitude](https://magnitude.dev) : il installe le CLI officiel, le fait
+tourner en arrière-plan et ajoute une page de modèles façon app Magnitude (streaming SSD des
+gros MoE, bascule en un clic avec le moteur llama.cpp intégré, mesure des tok/s). L'interface
+suit la langue de Hermes, français compris. Installation :
+`hermes plugins install TamsiBesson/hermes-magnitude --enable`.
+
+## License
+
+Plugin: MIT. Magnitude: Apache-2.0, © Magnitude AI — https://github.com/magnitudedev/magnitude

@@ -26,6 +26,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import magnitude_i18n as i18n  # noqa: E402
+
 PROVIDER = "custom:magnitude"
 DEFAULT_URL = "http://127.0.0.1:10100"
 IS_WINDOWS = os.name == "nt"
@@ -136,7 +139,23 @@ def find_hermes() -> list[str] | None:
 
 
 class MagnitudeError(RuntimeError):
-    pass
+    """Erreur traduisible : `code` → clé `err.<code>` de magnitude_i18n."""
+
+    def __init__(self, code: str, **vars: Any) -> None:
+        self.code = code
+        self.vars = vars
+        super().__init__(i18n.tr("err." + code, "en", **vars))
+
+
+def step(key: str, **vars: Any) -> dict[str, Any]:
+    """Une étape lisible dans toutes les langues : clé + variables + texte anglais."""
+    return {"key": key, "vars": vars, "text": i18n.tr(key, "en", **vars)}
+
+
+def hermes_language() -> str:
+    cfg = read_config()
+    disp = cfg.get("display") if isinstance(cfg.get("display"), dict) else {}
+    return i18n.normalize(disp.get("language") or os.environ.get("HERMES_LANGUAGE"))
 
 
 def run(cmd: list[str], timeout: float = 60) -> subprocess.CompletedProcess:
@@ -145,18 +164,15 @@ def run(cmd: list[str], timeout: float = 60) -> subprocess.CompletedProcess:
             cmd, capture_output=True, text=True, timeout=timeout, env=_env()
         )
     except FileNotFoundError as e:
-        raise MagnitudeError(f"Commande introuvable : {cmd[0]}") from e
+        raise MagnitudeError("command_not_found", cmd=cmd[0]) from e
     except subprocess.TimeoutExpired as e:
-        raise MagnitudeError(f"Délai dépassé ({timeout}s) : {' '.join(cmd)}") from e
+        raise MagnitudeError("timeout", seconds=int(timeout), cmd=" ".join(cmd)) from e
 
 
 def mag(args: list[str], timeout: float = 60) -> subprocess.CompletedProcess:
     b = find_magnitude()
     if not b:
-        raise MagnitudeError(
-            "CLI `magnitude` introuvable. Installe Magnitude (magnitude.dev) "
-            "ou indique son chemin dans Réglages → Plugins → Magnitude."
-        )
+        raise MagnitudeError("cli_missing")
     return run([b, *args], timeout=timeout)
 
 
@@ -188,7 +204,7 @@ def mag_json(args: list[str], timeout: float = 60) -> Any:
     r = mag([*args, "--json"], timeout=timeout)
     data = parse_json(r.stdout)
     if r.returncode != 0 and data is None:
-        raise MagnitudeError((r.stderr or r.stdout or "erreur inconnue").strip()[-800:])
+        raise MagnitudeError("raw", detail=(r.stderr or r.stdout or "unknown error").strip()[-800:])
     return data
 
 
@@ -311,14 +327,14 @@ def start_server(wait: float = 60.0) -> dict[str, Any]:
         return {"running": True, "started": False}
     b = find_magnitude()
     if not b:
-        raise MagnitudeError("CLI `magnitude` introuvable.")
+        raise MagnitudeError("cli_missing")
     if IS_MAC:
         _write_plist(b)
         st = service_status()
         if not st["loaded"]:
             r = _launchctl("bootstrap", _domain(), str(_plist_path()))
             if r.returncode != 0 and "already" not in (r.stderr or "").lower():
-                raise MagnitudeError("launchctl bootstrap : " + (r.stderr or r.stdout).strip()[-300:])
+                raise MagnitudeError("launchctl", detail=(r.stderr or r.stdout).strip()[-300:])
         _launchctl("kickstart", f"{_domain()}/{SERVICE_LABEL}")
     else:
         with _LOCK:
@@ -369,18 +385,17 @@ def stop_server(disable_autostart: bool = False) -> dict[str, Any]:
             mag(["models", "stop"], timeout=30)
         except MagnitudeError:
             pass
-        return {"stopped": False, "note": "Le serveur tourne hors du plugin (app Magnitude ou "
-                "service officiel) : modèles déchargés seulement."}
+        return {"stopped": False, "note": step("note.external_server")}
     return {"stopped": stopped, "autostart": _plist_path().exists() if IS_MAC else False}
 
 
 def set_autostart(enabled: bool) -> dict[str, Any]:
     if not IS_MAC:
-        raise MagnitudeError("Démarrage automatique disponible sur macOS uniquement.")
+        raise MagnitudeError("autostart_mac_only")
     if enabled:
         b = find_magnitude()
         if not b:
-            raise MagnitudeError("CLI `magnitude` introuvable.")
+            raise MagnitudeError("cli_missing")
         _write_plist(b)
         return start_server()
     return stop_server(disable_autostart=True)
@@ -403,7 +418,7 @@ def tail(path: Path, n: int = 4000) -> str:
 def start_job(kind: str, args: list[str], label: str) -> dict[str, Any]:
     b = find_magnitude()
     if not b:
-        raise MagnitudeError("CLI `magnitude` introuvable.")
+        raise MagnitudeError("cli_missing")
     jid = uuid.uuid4().hex[:10]
     log_path = data_dir() / f"job-{jid}.log"
     log = open(log_path, "wb")
@@ -422,7 +437,7 @@ def start_job(kind: str, args: list[str], label: str) -> dict[str, Any]:
 def job_info(jid: str) -> dict[str, Any]:
     j = _JOBS.get(jid)
     if not j:
-        raise MagnitudeError(f"Tâche inconnue : {jid}")
+        raise MagnitudeError("unknown_job", id=jid)
     rc = j["proc"].poll()
     return {
         "id": jid, "kind": j["kind"], "label": j["label"],
@@ -445,7 +460,7 @@ def jobs() -> list[dict[str, Any]]:
 
 
 def pull(model: str) -> dict[str, Any]:
-    return start_job("pull", ["models", "pull", model], f"Téléchargement de {model}")
+    return start_job("pull", ["models", "pull", model], f"Download {model}")
 
 
 def cancel(model: str) -> dict[str, Any]:
@@ -571,15 +586,15 @@ def free_builtin_engine() -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 def use_magnitude(model: str, free_memory: bool | None = None) -> dict[str, Any]:
     if not model:
-        raise MagnitudeError("Aucun modèle indiqué.")
+        raise MagnitudeError("no_model")
     if free_memory is None:
         free_memory = bool(settings()["free_memory"])
-    steps: list[str] = []
+    steps: list[dict[str, Any]] = []
 
     srv = start_server()
     if not srv.get("running"):
-        raise MagnitudeError("Le serveur Magnitude ne démarre pas.\n" + srv.get("log", "")[-800:])
-    steps.append("Serveur Magnitude prêt" + (" (démarré)" if srv.get("started") else ""))
+        raise MagnitudeError("server_not_starting", detail=srv.get("log", "")[-800:])
+    steps.append(step("step.server_started" if srv.get("started") else "step.server_ready"))
 
     with _LOCK:
         st = load_state()
@@ -590,28 +605,26 @@ def use_magnitude(model: str, free_memory: bool | None = None) -> dict[str, Any]
 
     r = mag(["connections", "connect", "hermes", "--set-model", model], timeout=60)
     if r.returncode == 0:
-        steps.append("Hermes connecté à Magnitude (magnitude connections connect hermes)")
+        steps.append(step("step.connected"))
     else:
         # Repli : on écrit nous-mêmes le modèle ; l'entrée provider doit déjà exister.
         config_set("model.provider", PROVIDER)
         config_set("model.default", model)
-        steps.append("Connexion Magnitude en échec, modèle écrit à la main : "
-                     + (r.stderr or r.stdout).strip()[-300:])
+        steps.append(step("step.connect_failed", detail=(r.stderr or r.stdout).strip()[-300:]))
 
     if free_memory:
         fr = free_builtin_engine()
         n = len(fr["killed"])
-        steps.append(f"Moteur intégré coupé ({n} processus llama-server arrêté(s))" if n
-                     else "Moteur intégré désactivé (aucun serveur en cours)")
+        steps.append(step("step.engine_stopped", n=n) if n else step("step.engine_disabled"))
 
-    job = start_job("load", ["models", "load", model], f"Chargement de {model}")
-    steps.append("Chargement du modèle lancé")
+    job = start_job("load", ["models", "load", model], f"Load {model}")
+    steps.append(step("step.loading"))
     return {"ok": True, "steps": steps, "job": job, "hermes": hermes_model(),
-            "note": "Ouvre une nouvelle conversation pour utiliser le modèle."}
+            "note": step("note.new_chat")}
 
 
 def back_to_builtin() -> dict[str, Any]:
-    steps: list[str] = []
+    steps: list[dict[str, Any]] = []
     st = load_state()
     prev = st.get("previous_model") or {}
     if prev.get("provider"):
@@ -620,21 +633,20 @@ def back_to_builtin() -> dict[str, Any]:
             config_set("model.default", prev["default"])
         if prev.get("base_url"):
             config_set("model.base_url", prev["base_url"])
-        steps.append(f"Modèle restauré : {prev.get('provider')} / {prev.get('default')}")
+        steps.append(step("step.restored", provider=prev.get("provider"), model=prev.get("default")))
     else:
         config_set("model.provider", "llamacpp")
-        steps.append("Fournisseur remis sur llamacpp (aucun modèle précédent mémorisé) : "
-                     "choisis le modèle dans Réglages → Fournisseurs.")
+        steps.append(step("step.provider_reset"))
 
     prev_lr = st.get("prev_local_runtime_enabled", True)
     config_set("local_runtime.enabled", True if prev_lr is None else bool(prev_lr))
-    steps.append("Moteur intégré réactivé")
+    steps.append(step("step.engine_enabled"))
 
     try:
         mag(["models", "stop"], timeout=30)
-        steps.append("Modèles Magnitude déchargés")
+        steps.append(step("step.unloaded"))
     except MagnitudeError as e:
-        steps.append(f"Magnitude non déchargé : {e}")
+        steps.append(step("step.unload_failed", detail=str(e)))
 
     st.pop("previous_model", None)
     st.pop("prev_local_runtime_enabled", None)
@@ -654,7 +666,7 @@ _FILLER = (
 def bench(model: str, context_tokens: int = 0, max_tokens: int = 200) -> dict[str, Any]:
     """Mesure le délai avant le premier token et la vitesse de génération (streaming)."""
     if not health():
-        raise MagnitudeError("Le serveur Magnitude ne répond pas.")
+        raise MagnitudeError("server_not_responding")
     prompt = "Écris un paragraphe d'environ 150 mots sur l'histoire du métro parisien."
     if context_tokens > 0:
         # ~1,3 token par mot en français → nombre de répétitions approximatif.
@@ -697,7 +709,7 @@ def bench(model: str, context_tokens: int = 0, max_tokens: int = 200) -> dict[st
                             t_first = time.time()
                         chunks += 1
     except urllib.error.HTTPError as e:
-        raise MagnitudeError(f"HTTP {e.code} : {e.read().decode(errors='replace')[:400]}") from e
+        raise MagnitudeError("http", status=e.code, detail=e.read().decode(errors="replace")[:400]) from e
     t_end = time.time()
     n = int(usage.get("completion_tokens") or chunks)
     gen_time = (t_end - t_first) if t_first else 0.0
@@ -793,25 +805,30 @@ def _bootstrap() -> None:
 
 def _bootstrap_locked() -> None:
     try:
+        _BOOT["error_key"] = None
         if not find_magnitude():
             _boot_set("installing")
             script = data_dir() / "install.sh"
             r = run(["curl", "-fsSL", "--proto", "=https", INSTALLER_URL, "-o", str(script)], timeout=120)
             if r.returncode != 0:
-                raise MagnitudeError("téléchargement de l'installeur : " + (r.stderr or "").strip()[-300:])
+                raise MagnitudeError("installer_download", detail=(r.stderr or "").strip()[-300:])
             # Installeur officiel, CLI seul : ~/.magnitude/cli + ~/.magnitude/bin, sans droits administrateur.
             with open(_boot_log(), "ab") as log:
                 rc = subprocess.run(["sh", str(script)], stdout=log, stderr=subprocess.STDOUT,
                                     env=_env(), timeout=1800).returncode
             if rc != 0 or not find_magnitude():
-                raise MagnitudeError(f"l'installeur a échoué (code {rc}), voir bootstrap.log")
+                raise MagnitudeError("installer_failed", rc=rc)
         if load_state().get("settings", {}).get("background", True):
             _boot_set("starting")
             res = start_server(wait=120)
             if not res.get("running"):
-                raise MagnitudeError("le service ne répond pas : " + (res.get("log") or "")[-300:])
+                raise MagnitudeError("service_not_responding", detail=(res.get("log") or "")[-300:])
         _boot_set("ready")
+    except MagnitudeError as e:
+        _BOOT["error_key"] = {"code": e.code, "vars": e.vars}
+        _boot_set("failed", str(e))
     except Exception as e:  # noqa: BLE001
+        _BOOT["error_key"] = {"code": "raw", "vars": {"detail": str(e)}}
         _boot_set("failed", str(e))
 
 
@@ -831,7 +848,7 @@ def ensure_bootstrap(force: bool = False) -> dict[str, Any]:
 
 
 def bootstrap_status() -> dict[str, Any]:
-    return {"phase": _BOOT["phase"], "error": _BOOT["error"],
+    return {"phase": _BOOT["phase"], "error": _BOOT["error"], "error_key": _BOOT.get("error_key"),
             "running": bool(_BOOT.get("thread") and _BOOT["thread"].is_alive()),
             "log": tail(_boot_log(), 1500)}
 
@@ -1009,7 +1026,7 @@ def recommend(limit: int = 10) -> dict[str, Any]:
 
 
 def load(model: str) -> dict[str, Any]:
-    return start_job("load", ["models", "load", model], f"Chargement de {model}")
+    return start_job("load", ["models", "load", model], f"Load {model}")
 
 
 def stop_model(model: str | None = None) -> dict[str, Any]:
@@ -1020,5 +1037,5 @@ def stop_model(model: str | None = None) -> dict[str, Any]:
 def remove(model: str) -> dict[str, Any]:
     r = mag(["models", "rm", model], timeout=120)
     if r.returncode != 0:
-        raise MagnitudeError((r.stderr or r.stdout).strip()[-400:])
+        raise MagnitudeError("raw", detail=(r.stderr or r.stdout).strip()[-400:])
     return {"ok": True}

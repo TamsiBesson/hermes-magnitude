@@ -1,10 +1,11 @@
 name: hermes-magnitude
-version: "0.3.3"
+version: "0.4.0"
 description: >-
-  Magnitude (magnitude.dev, Apache-2.0) dans Hermes : installe le CLI officiel,
-  le fait tourner en arrière-plan et ajoute une page de modèles façon app
-  Magnitude (streaming SSD des gros MoE, bascule en un clic avec le moteur
-  llama.cpp intégré, mesure tok/s et délai avant le premier token).
+  Magnitude (magnitude.dev, Apache-2.0) in Hermes: installs the official CLI,
+  runs it in the background and adds a Magnitude-style models page (SSD
+  streaming for large MoE models, one-click switch with the built-in
+  llama.cpp engine, tok/s and time-to-first-token benchmark). English by
+  default, 9 languages.
 author: TamsiBesson
 homepage: https://github.com/TamsiBesson/hermes-magnitude
 requires_hermes: ">=0.21.5"
