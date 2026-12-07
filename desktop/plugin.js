@@ -49,7 +49,7 @@ const MESSAGES = {
     'dir': 'ltr',
     'stale': 'The plugin backend is out of date: restart the gateway (hermes gateway restart).',
     'notInit': 'Plugin not initialized',
-    'unit.gb': 'GB', 'unit.mb': 'MB', 'fmt.decimal': '.',
+    'unit.gb': 'GB', 'unit.mb': 'MB', 'fmt.pct': '{n}%', 'fmt.decimal': '.',
     'detail.context': 'context {ctx}',
     'detail.drafter': 'drafter',
     'fit.no': "Doesn't fit", 'fit.unsupported': 'Not supported', 'measuring': 'Measuring…',
@@ -100,7 +100,7 @@ const MESSAGES = {
   fr: {
     'stale': "Le backend du plugin n'est pas à jour : redémarre la passerelle (hermes gateway restart).",
     'notInit': 'Plugin non initialisé',
-    'unit.gb': 'Go', 'unit.mb': 'Mo', 'fmt.decimal': ',',
+    'unit.gb': 'Go', 'unit.mb': 'Mo', 'fmt.pct': '{n} %', 'fmt.decimal': ',',
     'detail.context': 'contexte {ctx}',
     'fit.no': 'Ne rentre pas', 'fit.unsupported': 'Non pris en charge', 'measuring': 'Mesure…',
     'speed.streamed': 'streaming SSD', 'speed.long': 'longue conversation', 'speed.unknown': 'vitesse inconnue',
@@ -150,7 +150,7 @@ const MESSAGES = {
   de: {
     'stale': 'Das Plugin-Backend ist nicht aktuell: Gateway neu starten (hermes gateway restart).',
     'notInit': 'Plugin nicht initialisiert',
-    'fmt.decimal': ',',
+    'fmt.pct': '{n} %', 'fmt.decimal': ',',
     'detail.context': 'Kontext {ctx}',
     'fit.no': 'Passt nicht', 'fit.unsupported': 'Nicht unterstützt', 'measuring': 'Messung…',
     'speed.streamed': 'SSD-Streaming', 'speed.long': 'lange Unterhaltung', 'speed.unknown': 'Geschwindigkeit unbekannt',
@@ -200,7 +200,7 @@ const MESSAGES = {
   es: {
     'stale': 'El backend del plugin no está actualizado: reinicia el gateway (hermes gateway restart).',
     'notInit': 'Plugin no inicializado',
-    'fmt.decimal': ',',
+    'fmt.pct': '{n} %', 'fmt.decimal': ',',
     'detail.context': 'contexto {ctx}',
     'fit.no': 'No cabe', 'fit.unsupported': 'No compatible', 'measuring': 'Midiendo…',
     'speed.streamed': 'streaming desde SSD', 'speed.long': 'conversación larga', 'speed.unknown': 'velocidad desconocida',
@@ -397,7 +397,7 @@ const MESSAGES = {
   ru: {
     'stale': 'Бэкенд плагина устарел: перезапустите шлюз (hermes gateway restart).',
     'notInit': 'Плагин не инициализирован',
-    'unit.gb': 'ГБ', 'unit.mb': 'МБ', 'fmt.decimal': ',',
+    'unit.gb': 'ГБ', 'unit.mb': 'МБ', 'fmt.pct': '{n} %', 'fmt.decimal': ',',
     'detail.context': 'контекст {ctx}',
     'fit.no': 'Не помещается', 'fit.unsupported': 'Не поддерживается', 'measuring': 'Измерение…',
     'speed.streamed': 'потоковая загрузка с SSD', 'speed.long': 'длинный диалог', 'speed.unknown': 'скорость неизвестна',
@@ -563,6 +563,11 @@ function size(bytes) {
   if (gb >= 100) return `${Math.round(gb)} ${t('unit.gb')}`
   if (gb >= 1) return `${gb.toFixed(gb < 10 ? 1 : 0).replace('.', t('fmt.decimal'))} ${t('unit.gb')}`
   return `${Math.round(bytes / 1024 ** 2)} ${t('unit.mb')}`
+}
+// Percentage written the local way ("42%" in English, "42 %" in French).
+function pct(fraction) {
+  if (typeof fraction !== 'number' || !isFinite(fraction)) return ''
+  return t('fmt.pct', { n: Math.round(Math.min(1, Math.max(0, fraction)) * 100) })
 }
 const speed = v => (typeof v === 'number' ? `~${Math.round(v)} tok/s` : null)
 const ctxLabel = v => (typeof v === 'number' ? `${Math.round(v / 1024)}K` : null)
