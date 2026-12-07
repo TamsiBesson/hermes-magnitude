@@ -28,9 +28,16 @@ def _guard(fn, *a, **kw) -> Any:
     try:
         return fn(*a, **kw)
     except core.MagnitudeError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        # Code + variables : la page traduit dans la langue de l'app (texte anglais en secours).
+        raise HTTPException(status_code=400, detail={"code": e.code, "vars": e.vars, "message": str(e)})
     except Exception as e:  # on renvoie l'erreur à l'UI plutôt qu'un 500 muet
         raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}")
+
+
+@router.get("/i18n")
+def i18n_messages():
+    """Messages du backend (étapes, erreurs) dans toutes les langues, pour la page."""
+    return core.i18n.MESSAGES
 
 
 @router.get("/status")
