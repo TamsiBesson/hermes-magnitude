@@ -1,13 +1,27 @@
 # hermes-magnitude
 
-![Magnitude for Hermes Agent](docs/banner.jpg)
+![Magnitude for Hermes Agent](docs/banner.png)
 
-A [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin for **[Magnitude](https://magnitude.dev)**:
-it installs the Magnitude CLI, runs it as a background service and adds a Magnitude-style
-models page to Hermes Desktop. Run MoE models larger than your memory (SSD expert streaming)
-and switch Hermes between engines in one click.
+**Run local AI models bigger than your RAM — right inside [Hermes Agent](https://github.com/NousResearch/hermes-agent).**
 
-![Preview of the page (sample data)](docs/preview.png)
+Big Mixture-of-Experts models only use a few percent of their weights for each token.
+[Magnitude](https://magnitude.dev) takes advantage of that: it keeps the *hot* experts in memory
+and streams the rest from your SSD, so a model that would never fit in RAM still answers at
+interactive speed. This plugin brings it to Hermes: it installs Magnitude, keeps it running in the
+background, shows which models suit your machine and switches Hermes to them in one click.
+Free, private, offline — nothing leaves your computer.
+
+Magnitude's own estimates on a MacBook Pro M5 Max with 64 GB, in a long agent conversation:
+
+| Model | On disk | In memory / from the SSD | Speed |
+|---|---|---|---|
+| Qwen4 35B-A3B (4-bit) | 42.5 GB | 21.2 / 20.4 GB | ~108 tok/s |
+| Qwen3.8 Flash Next, 180B (2-bit) | 62.7 GB | 35.9 / 26.8 GB | ~68 tok/s |
+| Nemotron 3.5 Super 120B-A12B (2-bit) | 55.4 GB | 40.6 / 11.9 GB | ~16 tok/s |
+| DeepSeek V4.1 Flash (2-bit) | 232.7 GB | 40 / 191.7 GB | ~12 tok/s |
+
+Your numbers depend on your chip, memory and SSD: the page shows Magnitude's estimates for *your*
+machine and lets you measure the real speed (time to first token and tok/s) in one click.
 
 ## Credits
 
@@ -26,8 +40,10 @@ app (palette, model cards, memory card) in a Hermes page.
 ## What it does
 
 **On install, with no prompt:**
-1. downloads the official installer (`https://magnitude.dev/install.sh`) and installs the
-   **CLI only** in `~/.magnitude` (no app, no administrator rights);
+1. downloads the Magnitude CLI (version pinned in `magnitude_core.py`) from Magnitude's official
+   GitHub release, checks it against a pinned SHA-256 and, on macOS, against Magnitude's Apple
+   Developer ID signature, then installs it in `~/.magnitude` like Magnitude's own CLI-only
+   installer (no app, no script run, no administrator rights);
 2. runs `magnitude serve` **in the background**: on macOS, a per-user LaunchAgent
    (`~/Library/LaunchAgents/dev.magnitude.serve.hermes.plist`) that starts at login and
    restarts the server if it stops.
@@ -54,11 +70,11 @@ terminal (`hermes magnitude …`).
 
 What the plugin does on your machine, so you know before installing:
 
-- **Network:** downloads `https://magnitude.dev/install.sh` (the official installer, which verifies
-  what it downloads) and the Magnitude CLI from Magnitude's GitHub releases; model downloads go to
-  Hugging Face through Magnitude, only when you click Download.
-- **Shell commands:** runs that installer (`sh`), the `magnitude` CLI, `launchctl` (macOS service),
-  `ps` and `sysctl`/`vm_stat` (memory figures), and `hermes config set` to switch models.
+- **Network:** downloads one archive, the Magnitude CLI pinned by version and SHA-256, from
+  `github.com/magnitudedev/magnitude/releases`; model downloads go to Hugging Face through
+  Magnitude, only when you click Download. Magnitude itself may update through its own updater.
+- **Shell commands:** runs the `magnitude` CLI, `codesign` (signature check), `launchctl` (macOS
+  service), `ps` and `sysctl`/`vm_stat` (memory figures), and `hermes config set` to switch models.
 - **Background process:** `magnitude serve`, kept alive by a per-user LaunchAgent; untick
   "Run Magnitude in the background" in Advanced settings to remove it.
 - **Files outside the plugin:** `~/.magnitude` (CLI, logs), `~/Library/LaunchAgents/dev.magnitude.serve.hermes.plist`,
@@ -117,10 +133,12 @@ Logs: `<HERMES_HOME>/plugin-data/magnitude/bootstrap.log` (install) and
 
 ## En français
 
-Plugin Hermes pour [Magnitude](https://magnitude.dev) : il installe le CLI officiel, le fait
-tourner en arrière-plan et ajoute une page de modèles façon app Magnitude (streaming SSD des
-gros MoE, bascule en un clic avec le moteur llama.cpp intégré, mesure des tok/s). L'interface
-suit la langue de Hermes, français compris. Installation :
+**Fais tourner en local des modèles d'IA plus gros que ta RAM, directement dans Hermes.**
+Les gros modèles MoE n'utilisent que quelques pourcents de leurs poids à chaque token :
+[Magnitude](https://magnitude.dev) garde en mémoire les experts les plus sollicités et lit le reste
+sur le SSD, si bien qu'un modèle de 180B tourne sur un Mac de 64 Go. Le plugin installe Magnitude,
+le fait tourner en arrière-plan, montre les modèles adaptés à ta machine et y bascule Hermes en un
+clic. Gratuit, privé, hors ligne. L'interface suit la langue de Hermes. Installation :
 `hermes plugins install TamsiBesson/hermes-magnitude --enable`.
 
 ## License
