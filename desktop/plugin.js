@@ -22,6 +22,8 @@ const PATH = '/magnitude'
 const MAGNITUDE_SITE = 'https://magnitude.dev'
 const MAGNITUDE_REPO = 'https://github.com/magnitudedev/magnitude'
 const PLUGIN_REPO = 'https://github.com/TamsiBesson/hermes-magnitude'
+// Plugin icon (original artwork, docs/icon.svg) — not the Magnitude logo.
+const ICON = 'data:image/svg+xml,' + encodeURIComponent("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\" role=\"img\" aria-label=\"hermes-magnitude\"> <defs> <linearGradient id=\"bg\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"> <stop offset=\"0\" stop-color=\"#1e293b\"/> <stop offset=\"1\" stop-color=\"#0b1421\"/> </linearGradient> <linearGradient id=\"bar\" x1=\"0\" y1=\"1\" x2=\"0\" y2=\"0\"> <stop offset=\"0\" stop-color=\"#0284c7\"/> <stop offset=\"1\" stop-color=\"#7dd3fc\"/> </linearGradient> <linearGradient id=\"hot\" x1=\"0\" y1=\"1\" x2=\"0\" y2=\"0\"> <stop offset=\"0\" stop-color=\"#7c3aed\"/> <stop offset=\"1\" stop-color=\"#c4b5fd\"/> </linearGradient> <radialGradient id=\"glow\" cx=\"0.5\" cy=\"0.5\" r=\"0.5\"> <stop offset=\"0\" stop-color=\"#a78bfa\" stop-opacity=\".55\"/> <stop offset=\"1\" stop-color=\"#a78bfa\" stop-opacity=\"0\"/> </radialGradient> </defs> <rect x=\"4\" y=\"4\" width=\"120\" height=\"120\" rx=\"28\" fill=\"url(#bg)\"/> <rect x=\"4.5\" y=\"4.5\" width=\"119\" height=\"119\" rx=\"27.5\" fill=\"none\" stroke=\"#334155\"/> <g fill=\"#475569\"> <rect x=\"26\" y=\"96\" width=\"10\" height=\"6\" rx=\"2\" opacity=\".55\"/> <rect x=\"42\" y=\"96\" width=\"10\" height=\"6\" rx=\"2\" opacity=\".7\"/> <rect x=\"58\" y=\"96\" width=\"10\" height=\"6\" rx=\"2\" opacity=\".85\"/> <rect x=\"74\" y=\"96\" width=\"10\" height=\"6\" rx=\"2\"/> <rect x=\"90\" y=\"96\" width=\"10\" height=\"6\" rx=\"2\" opacity=\".55\"/> </g> <rect x=\"26\" y=\"70\" width=\"12\" height=\"20\" rx=\"4\" fill=\"url(#bar)\" opacity=\".75\"/> <rect x=\"44\" y=\"58\" width=\"12\" height=\"32\" rx=\"4\" fill=\"url(#bar)\" opacity=\".85\"/> <rect x=\"62\" y=\"44\" width=\"12\" height=\"46\" rx=\"4\" fill=\"url(#bar)\"/> <rect x=\"80\" y=\"30\" width=\"12\" height=\"60\" rx=\"4\" fill=\"url(#hot)\"/> <circle cx=\"86\" cy=\"22\" r=\"14\" fill=\"url(#glow)\"/> <circle cx=\"86\" cy=\"22\" r=\"4.5\" fill=\"#ede9fe\"/> </svg>")
 
 const PLUGIN_ID = 'hermes-magnitude'
 let rest = null
@@ -1024,7 +1026,13 @@ function MagnitudePage() {
       jsxs('div', {
         style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 },
         children: [
-          jsx('h1', { style: { margin: 0, fontSize: 26, fontWeight: 650, letterSpacing: '-0.01em' }, children: 'Magnitude' }),
+          jsxs('span', {
+            style: { display: 'flex', alignItems: 'center', gap: 12 },
+            children: [
+              jsx('img', { src: ICON, alt: '', width: 36, height: 36, style: { display: 'block', borderRadius: 9 } }),
+              jsx('h1', { style: { margin: 0, fontSize: 26, fontWeight: 650, letterSpacing: '-0.01em' }, children: 'Magnitude' })
+            ]
+          }),
           jsx('span', { style: { fontSize: 12, color: M.s500 }, children: status?.version || '' })
         ]
       }),
@@ -1207,7 +1215,7 @@ export default {
 
     ctx.registerMany([
       { id: 'page', area: ROUTES, data: { path: PATH }, render: () => jsx(MagnitudePage, {}) },
-      { id: 'nav', area: NAV, data: { path: PATH, label: 'Magnitude', codicon: 'server' } },
+      { id: 'nav', area: NAV, data: { path: PATH, label: 'Magnitude', codicon: 'graph' } },
       { id: 'open', area: PALETTE, data: { id: 'magnitude.open', label: t('palette.open'), keywords: ['magnitude', 'moe', 'ssd', 'local', 'model'], run: () => host?.navigate?.(PATH) } },
       {
         id: 'back', area: PALETTE,
@@ -1226,7 +1234,7 @@ export default {
     }
 
     ctx.registerSettingsPage?.({
-      id: 'magnitude', title: 'Magnitude', icon: 'server',
+      id: 'magnitude', title: 'Magnitude', icon: 'graph',
       render: () => jsx(MagnitudePage, {}),
       children: [{ id: 'advanced', title: t('settings.advanced'), render: () => jsx(SettingsPage, {}) }]
     })
