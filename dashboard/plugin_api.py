@@ -131,16 +131,9 @@ def bench(body: dict):
 
 @router.get("/settings")
 def get_settings():
-    s = core.settings()
-    s["api_key"] = "••••" if s["api_key"] else ""
-    return s
+    return core.settings()
 
 
 @router.post("/settings")
 def set_settings(body: dict):
-    body = dict(body or {})
-    if body.get("api_key") == "••••":
-        body.pop("api_key")
-    s = _guard(core.update_settings, body)
-    s["api_key"] = "••••" if s["api_key"] else ""
-    return s
+    return _guard(core.update_settings, dict(body or {}))

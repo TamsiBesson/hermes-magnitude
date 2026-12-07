@@ -108,7 +108,7 @@ If the page does not show up right away: Settings → Plugins → Desktop plugin
 Settings → Plugins → Magnitude → Advanced settings:
 - run in the background (macOS service started at login) — on by default;
 - stop Hermes' llama.cpp engine when switching to Magnitude — on by default;
-- CLI path, server URL, API key (remote server).
+- CLI path, server URL.
 
 To remove everything: untick the background service (removes the LaunchAgent), uninstall the
 plugin, then follow the uninstall steps in Magnitude's documentation.

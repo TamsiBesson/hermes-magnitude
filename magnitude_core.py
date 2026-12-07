@@ -71,12 +71,23 @@ def save_state(state: dict[str, Any]) -> None:
     tmp.replace(p)
 
 
+def _drop_legacy_api_key() -> None:
+    """0.5.0 and earlier could keep an optional API key in state.json. The plugin
+    stores no credentials any more: erase it from earlier installs."""
+    with _LOCK:
+        st = load_state()
+        if "api_key" in st.get("settings", {}):
+            st["settings"].pop("api_key", None)
+            save_state(st)
+
+
 def settings() -> dict[str, Any]:
     s = load_state().get("settings", {})
+    if "api_key" in s:
+        _drop_legacy_api_key()
     return {
         "bin": s.get("bin") or os.environ.get("MAGNITUDE_BIN") or "",
         "url": (s.get("url") or os.environ.get("MAGNITUDE_URL") or DEFAULT_URL).rstrip("/"),
-        "api_key": s.get("api_key") or os.environ.get("MAGNITUDE_API_KEY") or "",
         "free_memory": s.get("free_memory", True),
         "background": s.get("background", True),
     }
@@ -86,7 +97,7 @@ def update_settings(new: dict[str, Any]) -> dict[str, Any]:
     with _LOCK:
         st = load_state()
         cur = st.get("settings", {})
-        for k in ("bin", "url", "api_key", "free_memory", "background"):
+        for k in ("bin", "url", "free_memory", "background"):
             if k in new:
                 cur[k] = new[k]
         st["settings"] = cur
@@ -224,11 +235,8 @@ def as_list(data: Any, *keys: str) -> list[Any]:
 # API HTTP de Magnitude
 # --------------------------------------------------------------------------- #
 def _headers() -> dict[str, str]:
-    h = {"Content-Type": "application/json"}
-    key = settings()["api_key"]
-    if key:
-        h["Authorization"] = f"Bearer {key}"
-    return h
+    # The local Magnitude server needs no credentials; none are sent or stored.
+    return {"Content-Type": "application/json"}
 
 
 def health(timeout: float = 2.0) -> bool:
@@ -1002,7 +1010,7 @@ def status() -> dict[str, Any]:
         "hermes_home": str(hermes_home()),
         "builtin_engine": managed_llama_pids(),
         "machine": machine(),
-        "settings": {k: v for k, v in settings().items() if k != "api_key"},
+        "settings": settings(),
     }
 
 

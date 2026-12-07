@@ -94,7 +94,7 @@ const MESSAGES = {
     'settings.background': 'Run Magnitude in the background (macOS service, starts at login)',
     'settings.freeMemory': "Stop Hermes' llama.cpp engine when Hermes switches to Magnitude",
     'settings.bin': 'Magnitude CLI path', 'settings.binPh': 'auto-detected (~/.magnitude/bin/magnitude)',
-    'settings.url': 'Server URL', 'settings.apiKey': 'API key (remote server only)', 'saved': 'Saved',
+    'settings.url': 'Server URL', 'saved': 'Saved',
     'palette.open': 'Magnitude: open', 'palette.back': 'Magnitude: back to the built-in engine'
   },
   fr: {
@@ -144,7 +144,7 @@ const MESSAGES = {
     'settings.background': 'Faire tourner Magnitude en arrière-plan (service macOS, démarre avec la session)',
     'settings.freeMemory': 'Couper le moteur llama.cpp de Hermes quand Hermes passe sur Magnitude',
     'settings.bin': 'Chemin du CLI magnitude', 'settings.binPh': 'détection automatique (~/.magnitude/bin/magnitude)',
-    'settings.url': 'URL du serveur', 'settings.apiKey': 'Clé API (seulement pour un serveur distant)', 'saved': 'Enregistré',
+    'settings.url': 'URL du serveur', 'saved': 'Enregistré',
     'palette.open': 'Magnitude : ouvrir', 'palette.back': 'Magnitude : revenir au moteur intégré'
   },
   de: {
@@ -194,7 +194,7 @@ const MESSAGES = {
     'settings.background': 'Magnitude im Hintergrund ausführen (macOS-Dienst, startet bei der Anmeldung)',
     'settings.freeMemory': 'Die llama.cpp-Engine von Hermes stoppen, wenn Hermes zu Magnitude wechselt',
     'settings.bin': 'Pfad der Magnitude-CLI', 'settings.binPh': 'automatisch erkannt (~/.magnitude/bin/magnitude)',
-    'settings.url': 'Server-URL', 'settings.apiKey': 'API-Schlüssel (nur für einen entfernten Server)', 'saved': 'Gespeichert',
+    'settings.url': 'Server-URL', 'saved': 'Gespeichert',
     'palette.open': 'Magnitude: öffnen', 'palette.back': 'Magnitude: zurück zur integrierten Engine'
   },
   es: {
@@ -244,7 +244,7 @@ const MESSAGES = {
     'settings.background': 'Ejecutar Magnitude en segundo plano (servicio de macOS, se inicia con la sesión)',
     'settings.freeMemory': 'Detener el motor llama.cpp de Hermes cuando Hermes pase a Magnitude',
     'settings.bin': 'Ruta de la CLI de Magnitude', 'settings.binPh': 'detección automática (~/.magnitude/bin/magnitude)',
-    'settings.url': 'URL del servidor', 'settings.apiKey': 'Clave de API (solo para un servidor remoto)', 'saved': 'Guardado',
+    'settings.url': 'URL del servidor', 'saved': 'Guardado',
     'palette.open': 'Magnitude: abrir', 'palette.back': 'Magnitude: volver al motor integrado'
   },
   ja: {
@@ -293,7 +293,7 @@ const MESSAGES = {
     'settings.background': 'Magnitude をバックグラウンドで実行（macOS サービス、ログイン時に起動）',
     'settings.freeMemory': 'Hermes が Magnitude に切り替わったら Hermes の llama.cpp エンジンを停止',
     'settings.bin': 'Magnitude CLI のパス', 'settings.binPh': '自動検出（~/.magnitude/bin/magnitude）',
-    'settings.url': 'サーバー URL', 'settings.apiKey': 'API キー（リモートサーバーのみ）', 'saved': '保存しました',
+    'settings.url': 'サーバー URL', 'saved': '保存しました',
     'palette.open': 'Magnitude: 開く', 'palette.back': 'Magnitude: 内蔵エンジンに戻す'
   },
   zh: {
@@ -342,7 +342,7 @@ const MESSAGES = {
     'settings.background': '在后台运行 Magnitude（macOS 服务，登录时启动）',
     'settings.freeMemory': 'Hermes 切换到 Magnitude 时停止 Hermes 的 llama.cpp 引擎',
     'settings.bin': 'Magnitude CLI 路径', 'settings.binPh': '自动检测（~/.magnitude/bin/magnitude）',
-    'settings.url': '服务器 URL', 'settings.apiKey': 'API 密钥（仅限远程服务器）', 'saved': '已保存',
+    'settings.url': '服务器 URL', 'saved': '已保存',
     'palette.open': 'Magnitude：打开', 'palette.back': 'Magnitude：切回内置引擎'
   },
   'zh-hant': {
@@ -391,7 +391,7 @@ const MESSAGES = {
     'settings.background': '在背景執行 Magnitude（macOS 服務，登入時啟動）',
     'settings.freeMemory': 'Hermes 切換到 Magnitude 時停止 Hermes 的 llama.cpp 引擎',
     'settings.bin': 'Magnitude CLI 路徑', 'settings.binPh': '自動偵測（~/.magnitude/bin/magnitude）',
-    'settings.url': '伺服器 URL', 'settings.apiKey': 'API 金鑰（僅限遠端伺服器）', 'saved': '已儲存',
+    'settings.url': '伺服器 URL', 'saved': '已儲存',
     'palette.open': 'Magnitude：開啟', 'palette.back': 'Magnitude：切回內建引擎'
   },
   ru: {
@@ -441,7 +441,7 @@ const MESSAGES = {
     'settings.background': 'Запускать Magnitude в фоне (служба macOS, запуск при входе)',
     'settings.freeMemory': 'Останавливать движок llama.cpp в Hermes при переключении на Magnitude',
     'settings.bin': 'Путь к CLI Magnitude', 'settings.binPh': 'определяется автоматически (~/.magnitude/bin/magnitude)',
-    'settings.url': 'URL сервера', 'settings.apiKey': 'Ключ API (только для удалённого сервера)', 'saved': 'Сохранено',
+    'settings.url': 'URL сервера', 'saved': 'Сохранено',
     'palette.open': 'Magnitude: открыть', 'palette.back': 'Magnitude: вернуться к встроенному движку'
   },
   ar: {
@@ -491,7 +491,7 @@ const MESSAGES = {
     'settings.background': 'تشغيل Magnitude في الخلفية (خدمة macOS، تبدأ عند تسجيل الدخول)',
     'settings.freeMemory': 'إيقاف محرك llama.cpp في Hermes عند انتقال Hermes إلى Magnitude',
     'settings.bin': 'مسار واجهة سطر أوامر Magnitude', 'settings.binPh': 'اكتشاف تلقائي (‎~/.magnitude/bin/magnitude)',
-    'settings.url': 'عنوان URL للخادم', 'settings.apiKey': 'مفتاح API (للخادم البعيد فقط)', 'saved': 'تم الحفظ',
+    'settings.url': 'عنوان URL للخادم', 'saved': 'تم الحفظ',
     'palette.open': 'Magnitude: فتح', 'palette.back': 'Magnitude: العودة إلى المحرك المدمج'
   }
 }
@@ -1172,7 +1172,6 @@ function SettingsPage() {
       check('free_memory', t('settings.freeMemory')),
       field('bin', t('settings.bin'), t('settings.binPh')),
       field('url', t('settings.url'), 'http://127.0.0.1:10100'),
-      field('api_key', t('settings.apiKey'), ''),
       jsx(Button, {
         variant: 'primary', small: false,
         onClick: async () => {
