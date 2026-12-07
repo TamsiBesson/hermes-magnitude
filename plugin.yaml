@@ -1,11 +1,10 @@
 name: hermes-magnitude
-version: "0.4.3"
+version: "0.5.0"
 description: >-
-  Magnitude (magnitude.dev, Apache-2.0) in Hermes: installs the official CLI,
-  runs it in the background and adds a Magnitude-style models page (SSD
-  streaming for large MoE models, one-click switch with the built-in
-  llama.cpp engine, tok/s and time-to-first-token benchmark). English by
-  default, 9 languages.
+  Run local AI models bigger than your RAM, like a 180B model on a 64 GB Mac.
+  Magnitude keeps the hot experts of MoE models in memory and streams the rest
+  from your SSD. This plugin installs it, runs it in the background and lets
+  Hermes switch to it in one click. Free, private, offline.
 author: TamsiBesson
 homepage: https://github.com/TamsiBesson/hermes-magnitude
 requires_hermes: ">=0.21.5"

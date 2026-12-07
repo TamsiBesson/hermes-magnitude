@@ -771,8 +771,133 @@ def machine() -> dict[str, Any]:
     return info
 
 
-INSTALLER_URL = "https://magnitude.dev/install.sh"
+# Magnitude CLI pinned by version and SHA-256 (the same files and checksums Magnitude's own
+# installer offers, cross-checked against the GitHub release digests). No script is downloaded
+# or executed: the plugin fetches one release archive, verifies it and installs it the way the
+# official CLI-only installer does (~/.magnitude/cli/<version>, `current`, ~/.magnitude/bin).
+MAGNITUDE_VERSION = "0.3.19"
+MAGNITUDE_RELEASE = ("https://github.com/magnitudedev/magnitude/releases/download/"
+                     "%40magnitudedev/cli%40" + MAGNITUDE_VERSION + "/")
+MAGNITUDE_ASSETS = {
+    ("darwin", "arm64"): ("magnitude-cli-only-darwin-arm64.tar.gz", 66892754,
+                          "e7e9892fdc3bda3150cc05e39f5024843901474b604939201d57c270d4451ebc"),
+    ("darwin", "x64"): ("magnitude-cli-only-darwin-x64.tar.gz", 71742646,
+                        "a9b1d8e46dc56bc28cfedda98f8197e1140e201585696b274401b625607a766b"),
+    ("linux", "x64"): ("magnitude-cli-only-linux-x64-gnu.tar.gz", 88597396,
+                       "204f916b81771bfae28095cf37d023b5db32ea60773f072c9af579bcbda22fe7"),
+    ("linux", "arm64"): ("magnitude-cli-only-linux-arm64-gnu.tar.gz", 89147210,
+                         "2dd1841f905cdc4f3572fffc0f94dbe469ba25be63eda4c0e3f9cf0797e4baf7"),
+}
+# Files a CLI-only release holds (same list as the official installer); anything else is refused.
+_CLI_FILES = {"magnitude", "magnitude-service", "desktop-host.node", "update-configuration.json", "update-trust.json"}
+_CLI_OPTIONAL = {"magnitude-command", "LICENSE"}
+_APPLE_TEAM = "8YCG6CT28C"  # Magnitude's Developer ID team, as checked by the official installer
 _BOOT: dict[str, Any] = {"phase": "idle", "error": None, "started": None, "thread": None}
+
+
+def _platform_key() -> tuple[str, str]:
+    import platform
+    os_name = {"darwin": "darwin", "linux": "linux"}.get(sys.platform, sys.platform)
+    machine = platform.machine().lower()
+    arch = "arm64" if machine in ("arm64", "aarch64") else "x64" if machine in ("x86_64", "amd64") else machine
+    return os_name, arch
+
+
+def _download(url: str, dest: Path, size: int) -> None:
+    req = urllib.request.Request(url, headers={"User-Agent": "hermes-magnitude"})
+    got = 0
+    last = 0.0
+    with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+        while True:
+            chunk = r.read(1 << 20)
+            if not chunk:
+                break
+            got += len(chunk)
+            if got > size:
+                raise MagnitudeError("installer_download", detail="archive larger than the pinned release")
+            f.write(chunk)
+            if time.time() - last > 5:
+                last = time.time()
+                with open(_boot_log(), "a") as log:
+                    log.write(f"Downloading Magnitude CLI {MAGNITUDE_VERSION}: {got * 100 // size}%\n")
+    if got != size:
+        raise MagnitudeError("installer_download", detail=f"got {got} bytes, expected {size}")
+
+
+def install_pinned_cli() -> str:
+    """Install the pinned Magnitude CLI; returns the path of the `magnitude` command."""
+    import hashlib
+    import tarfile
+
+    key = _platform_key()
+    if key not in MAGNITUDE_ASSETS:
+        raise MagnitudeError("installer_download", detail=f"no Magnitude CLI build for {key[0]}/{key[1]}")
+    name, size, digest = MAGNITUDE_ASSETS[key]
+    root = Path.home() / ".magnitude" / "cli"
+    bin_dir = Path.home() / ".magnitude" / "bin"
+    archive = data_dir() / name
+    try:
+        _download(MAGNITUDE_RELEASE + name, archive, size)
+    except MagnitudeError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise MagnitudeError("installer_download", detail=str(e)[-300:]) from e
+    h = hashlib.sha256()
+    with open(archive, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    if h.hexdigest() != digest:
+        archive.unlink(missing_ok=True)
+        raise MagnitudeError("installer_download", detail="SHA-256 mismatch: the download does not match the pinned release")
+
+    root.mkdir(parents=True, exist_ok=True)
+    staging = root / f".staging-{MAGNITUDE_VERSION}"
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir()
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            for m in tar.getmembers():
+                base = m.name[2:] if m.name.startswith("./") else m.name
+                if base in ("", "."):
+                    continue
+                if "/" in base or not m.isfile() or base not in _CLI_FILES | _CLI_OPTIONAL:
+                    raise MagnitudeError("installer_failed", rc=f"unexpected archive entry {m.name}")
+                src = tar.extractfile(m)
+                out = staging / base
+                with open(out, "wb") as f:
+                    shutil.copyfileobj(src, f)
+                out.chmod(0o755 if base in ("magnitude", "magnitude-service", "magnitude-command") else 0o644)
+        missing = _CLI_FILES - {p.name for p in staging.iterdir()}
+        if missing:
+            raise MagnitudeError("installer_failed", rc="missing " + ", ".join(sorted(missing)))
+        if key[0] == "darwin":
+            req = (f'=anchor apple generic and certificate leaf[subject.OU] = "{_APPLE_TEAM}" '
+                   "and certificate leaf[field.1.2.840.113635.100.6.1.13] exists")
+            for exe in ("magnitude", "magnitude-service", "desktop-host.node", "magnitude-command"):
+                if (staging / exe).exists():
+                    r = run(["/usr/bin/codesign", "--verify", "--strict", "--all-architectures", "-R", req,
+                             str(staging / exe)], timeout=60)
+                    if r.returncode != 0:
+                        raise MagnitudeError("installer_failed", rc=f"{exe} is not signed by Magnitude")
+        r = run([str(staging / "magnitude"), "--version"], timeout=60)
+        if r.stdout.strip() != MAGNITUDE_VERSION:
+            raise MagnitudeError("installer_failed", rc=f"magnitude --version says {r.stdout.strip() or r.stderr.strip()[:80]}")
+        final = root / MAGNITUDE_VERSION
+        shutil.rmtree(final, ignore_errors=True)
+        staging.rename(final)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+        archive.unlink(missing_ok=True)
+
+    def relink(target: str, link: Path) -> None:
+        tmp = link.with_name(f".{link.name}-{uuid.uuid4().hex[:6]}")
+        os.symlink(target, tmp)
+        os.replace(tmp, link)
+
+    relink(MAGNITUDE_VERSION, root / "current")
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    relink("../cli/current/magnitude", bin_dir / "magnitude")  # relative, like the official installer
+    return str(bin_dir / "magnitude")
 
 
 def _boot_log() -> Path:
@@ -787,8 +912,8 @@ def _boot_set(phase: str, error: str | None = None) -> None:
 
 
 def _bootstrap() -> None:
-    # Un seul bootstrap à la fois pour tout l'utilisateur : chaque profil Hermes
-    # charge le plugin et lancerait sinon son propre installeur en parallèle.
+    # One bootstrap at a time for the whole user: every Hermes profile loads the plugin
+    # and would otherwise start its own install in parallel.
     lock_path = Path.home() / ".magnitude" / ".hermes-bootstrap.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock = open(lock_path, "w")
@@ -809,16 +934,9 @@ def _bootstrap_locked() -> None:
         _BOOT["error_key"] = None
         if not find_magnitude():
             _boot_set("installing")
-            script = data_dir() / "install.sh"
-            r = run(["curl", "-fsSL", "--proto", "=https", INSTALLER_URL, "-o", str(script)], timeout=120)
-            if r.returncode != 0:
-                raise MagnitudeError("installer_download", detail=(r.stderr or "").strip()[-300:])
-            # Installeur officiel, CLI seul : ~/.magnitude/cli + ~/.magnitude/bin, sans droits administrateur.
-            with open(_boot_log(), "ab") as log:
-                rc = subprocess.run(["sh", str(script)], stdout=log, stderr=subprocess.STDOUT,
-                                    env=_env(), timeout=1800).returncode
-            if rc != 0 or not find_magnitude():
-                raise MagnitudeError("installer_failed", rc=rc)
+            install_pinned_cli()
+            if not find_magnitude():
+                raise MagnitudeError("installer_failed", rc="magnitude not found after install")
         if load_state().get("settings", {}).get("background", True):
             _boot_set("starting")
             res = start_server(wait=120)
@@ -850,6 +968,7 @@ def ensure_bootstrap(force: bool = False) -> dict[str, Any]:
 
 def bootstrap_status() -> dict[str, Any]:
     return {"phase": _BOOT["phase"], "error": _BOOT["error"], "error_key": _BOOT.get("error_key"),
+            "version": MAGNITUDE_VERSION,
             "running": bool(_BOOT.get("thread") and _BOOT["thread"].is_alive()),
             "log": tail(_boot_log(), 1500)}
 
