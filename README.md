@@ -1,3 +1,5 @@
+<img src="docs/icon.png" alt="" width="96" align="right">
+
 # hermes-magnitude
 
 A [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin for **[Magnitude](https://magnitude.dev)**:
