@@ -11,6 +11,7 @@ Aucune dépendance hors stdlib, sauf PyYAML (déjà présent dans Hermes) en opt
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -57,18 +58,50 @@ def _state_path() -> Path:
     return data_dir() / "state.json"
 
 
+@contextlib.contextmanager
+def _state_file_lock():
+    """Cross-process lock on state.json using fcntl (POSIX) or msvcrt (Windows).
+
+    Prevents corruption when multiple Hermes profiles read/write state.json
+    concurrently. The threading _LOCK handles intra-process concurrency;
+    this handles inter-process.
+    """
+    lock_path = data_dir() / ".state.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = open(lock_path, "w")
+    try:
+        if IS_WINDOWS:
+            import msvcrt
+            msvcrt.locking(fd.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        if IS_WINDOWS:
+            import msvcrt
+            fd.seek(0)
+            msvcrt.locking(fd.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        fd.close()
+
+
 def load_state() -> dict[str, Any]:
     try:
-        return json.loads(_state_path().read_text())
+        with _state_file_lock():
+            return json.loads(_state_path().read_text())
     except Exception:
         return {}
 
 
 def save_state(state: dict[str, Any]) -> None:
     p = _state_path()
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False))
-    tmp.replace(p)
+    with _state_file_lock():
+        tmp = p.with_name(f"{p.name}.{uuid.uuid4().hex[:8]}.tmp")
+        tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False))
+        tmp.replace(p)
 
 
 def _drop_legacy_api_key() -> None:
