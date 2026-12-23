@@ -1081,7 +1081,7 @@ function MagnitudePage() {
                           style: { margin: 0, fontSize: 12, color: bench[m.id].error ? M.red : M.s400 },
                           children: bench[m.id].pending ? t('bench.pending')
                             : bench[m.id].error ? bench[m.id].error
-                              : t('bench.result', { ttft: bench[m.id].ttft_s, tps: bench[m.id].tok_s ?? '?', prompt: bench[m.id].prompt_tokens ?? '?' })
+                              : t('bench.result', { ttft: bench[m.id].ttft_s ?? '?', tps: bench[m.id].tok_s ?? '?', prompt: bench[m.id].prompt_tokens ?? '?' })
                         }) : null
                       ]
                     }) : null

@@ -766,7 +766,7 @@ def bench(model: str, context_tokens: int = 0, max_tokens: int = 200) -> dict[st
         "context_tokens_target": context_tokens,
         "prompt_tokens": usage.get("prompt_tokens"),
         "completion_tokens": n,
-        "ttft_s": round((t_first or t_end) - t0, 2),
+        "ttft_s": round(t_first - t0, 2) if t_first is not None else None,
         "tok_s": round((n - 1) / gen_time, 1) if gen_time > 0 and n > 1 else None,
         "total_s": round(t_end - t0, 2),
     }

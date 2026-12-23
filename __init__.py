@@ -62,8 +62,8 @@ def run_command(argv: list[str]) -> str:
                 return tr("cli.usage_bench", lang)
             ctx = int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else 0
             b = core.bench(arg, ctx)
-            return tr("cli.bench", lang, model=b["model"], ttft=b["ttft_s"], tps=b["tok_s"],
-                      n=b["completion_tokens"], prompt=b["prompt_tokens"])
+            return tr("cli.bench", lang, model=b["model"], ttft=b["ttft_s"] if b["ttft_s"] is not None else "?", tps=b["tok_s"] if b["tok_s"] is not None else "?",
+                      n=b["completion_tokens"], prompt=b["prompt_tokens"] if b["prompt_tokens"] is not None else "?")
         if cmd == "start":
             return json.dumps(core.start_server(), ensure_ascii=False)
         if cmd == "stop":
