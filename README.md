@@ -144,3 +144,8 @@ clic. Gratuit, privé, hors ligne. L'interface suit la langue de Hermes. Install
 ## License
 
 Plugin: MIT. Magnitude: Apache-2.0, © Magnitude AI — https://github.com/magnitudedev/magnitude
+
+## Badges
+
+This repo earned the **YOLO** and **Pair Extraordinaire** GitHub badges through a co-authored PR between @TamsiBesson and Mistral Vibe.
+
