@@ -355,7 +355,10 @@ def start_server(wait: float = 60.0) -> dict[str, Any]:
                     kwargs["creationflags"] = 0x00000200
                 else:
                     kwargs["start_new_session"] = True
-                _SERVE["proc"] = subprocess.Popen([b, "serve"], **kwargs)
+                try:
+                    _SERVE["proc"] = subprocess.Popen([b, "serve"], **kwargs)
+                finally:
+                    log.close()
     deadline = time.time() + wait
     while time.time() < deadline:
         if health():
@@ -431,10 +434,13 @@ def start_job(kind: str, args: list[str], label: str) -> dict[str, Any]:
     jid = uuid.uuid4().hex[:10]
     log_path = data_dir() / f"job-{jid}.log"
     log = open(log_path, "wb")
-    proc = subprocess.Popen(
-        [b, *args], stdout=log, stderr=subprocess.STDOUT, env=_env(),
-        **({} if IS_WINDOWS else {"start_new_session": True}),
-    )
+    try:
+        proc = subprocess.Popen(
+            [b, *args], stdout=log, stderr=subprocess.STDOUT, env=_env(),
+            **({} if IS_WINDOWS else {"start_new_session": True}),
+        )
+    finally:
+        log.close()
     with _LOCK:
         _JOBS[jid] = {
             "id": jid, "kind": kind, "label": label, "args": args,
