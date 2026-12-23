@@ -56,6 +56,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "cli.bench": "{model} — first token: {ttft} s · generation: {tps} tok/s · {n} tokens (prompt: {prompt})",
         "cli.restart": "Restart the gateway (hermes gateway restart), then open a new chat.",
         "cli.error": "Magnitude: {message}",
+        "cli.server_started": "Magnitude server started",
+        "cli.server_already_running": "Magnitude server is already running",
+        "cli.server_stopped": "Magnitude server stopped",
+        "cli.server_external": "The server runs outside the plugin (Magnitude app or official service): models unloaded only",
+        "cli.invalid_context_tokens": "Invalid context_tokens: '{value}'. Must be a non-negative integer.",
     },
     "fr": {
         "step.server_ready": "Serveur Magnitude prêt",

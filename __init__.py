@@ -6,7 +6,6 @@ from magnitude_i18n.py, in Hermes' display language (English by default).
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -60,14 +59,22 @@ def run_command(argv: list[str]) -> str:
         if cmd == "bench":
             if not arg:
                 return tr("cli.usage_bench", lang)
-            ctx = int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else 0
+            ctx = 0
+            if len(argv) > 2:
+                if not argv[2].isdigit():
+                    return tr("cli.invalid_context_tokens", lang, value=argv[2])
+                ctx = int(argv[2])
             b = core.bench(arg, ctx)
             return tr("cli.bench", lang, model=b["model"], ttft=b["ttft_s"] if b["ttft_s"] is not None else "?", tps=b["tok_s"] if b["tok_s"] is not None else "?",
                       n=b["completion_tokens"], prompt=b["prompt_tokens"] if b["prompt_tokens"] is not None else "?")
         if cmd == "start":
-            return json.dumps(core.start_server(), ensure_ascii=False)
+            r = core.start_server()
+            return tr("cli.server_started" if r.get("started") else "cli.server_already_running", lang)
         if cmd == "stop":
-            return json.dumps(core.stop_server(), ensure_ascii=False, default=str)
+            r = core.stop_server()
+            if r.get("note"):
+                return _step(r["note"], lang)
+            return tr("cli.server_stopped" if r.get("stopped") else "cli.server_external", lang)
         return tr("cli.help", lang)
     except core.MagnitudeError as e:
         return tr("cli.error", lang, message=tr("err." + e.code, lang, **e.vars))
