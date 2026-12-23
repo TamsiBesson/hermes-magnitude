@@ -37,7 +37,7 @@ IS_WINDOWS = os.name == "nt"
 _LOCK = threading.RLock()
 _JOBS: dict[str, dict[str, Any]] = {}
 _SERVE: dict[str, Any] = {"proc": None}
-_LLAMA_EXE = re.compile(r"^((?:[^ ]| (?!-))*?/)?llama-server(?: |$)")
+_LLAMA_EXE = re.compile(r"^\s*((?:[^ ]| (?!-))*?/)?llama-server(?:\s|$)")
 
 
 # --------------------------------------------------------------------------- #
@@ -229,19 +229,34 @@ def parse_json(text: str) -> Any:
         return json.loads(text)
     except json.JSONDecodeError:
         pass
-    # Certains CLI impriment des logs avant le JSON : on prend le dernier bloc valide.
-    for start_char in ("{", "["):
-        i = text.find(start_char)
-        while i != -1:
-            try:
-                return json.loads(text[i:])
-            except json.JSONDecodeError:
-                i = text.find(start_char, i + 1)
+    # Try each line from the end (CLI tools often print logs before the JSON).
     for line in reversed(text.splitlines()):
+        line = line.strip()
+        if not line:
+            continue
         try:
             return json.loads(line)
         except json.JSONDecodeError:
             continue
+    # Try to find the last complete JSON object/array by scanning backwards
+    # for balanced braces/brackets. This avoids matching JSON fragments inside
+    # log messages.
+    for end in range(len(text), 0, -1):
+        for start_char, end_char in (("{", "}"), ("[", "]")):
+            if text[end - 1] != end_char:
+                continue
+            depth = 0
+            for i in range(end - 1, -1, -1):
+                c = text[i]
+                if c == end_char:
+                    depth += 1
+                elif c == start_char:
+                    depth -= 1
+                    if depth == 0:
+                        try:
+                            return json.loads(text[i:end])
+                        except json.JSONDecodeError:
+                            break
     return None
 
 
@@ -544,7 +559,8 @@ def _yaml_set(key: str, value: Any) -> None:
     else:
         node[parts[-1]] = value
     if p.exists():
-        shutil.copy2(p, p.with_suffix(".yaml.bak-magnitude"))
+        ts = time.strftime("%Y%m%d-%H%M%S")
+        shutil.copy2(p, p.with_name(f"{p.stem}.{ts}.bak-magnitude{p.suffix}"))
     p.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
 
 
@@ -853,20 +869,25 @@ def _platform_key() -> tuple[str, str]:
 def _download(url: str, dest: Path, size: int) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": "hermes-magnitude"})
     got = 0
-    last = 0.0
-    with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
-        while True:
-            chunk = r.read(1 << 20)
-            if not chunk:
-                break
-            got += len(chunk)
-            if got > size:
-                raise MagnitudeError("installer_download", detail="archive larger than the pinned release")
-            f.write(chunk)
-            if time.time() - last > 5:
-                last = time.time()
-                with open(_boot_log(), "a") as log:
+    last = time.time()
+    log = open(_boot_log(), "a")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                got += len(chunk)
+                if got > size:
+                    raise MagnitudeError("installer_download", detail="archive larger than the pinned release")
+                f.write(chunk)
+                if time.time() - last > 5:
+                    last = time.time()
                     log.write(f"Downloading Magnitude CLI {MAGNITUDE_VERSION}: {got * 100 // size}%\n")
+                    log.flush()
+        log.write(f"Downloaded Magnitude CLI {MAGNITUDE_VERSION}: 100%\n")
+    finally:
+        log.close()
     if got != size:
         raise MagnitudeError("installer_download", detail=f"got {got} bytes, expected {size}")
 
